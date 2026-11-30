@@ -106,8 +106,15 @@ export const REDIS_URL = process.env.REDIS_URL?.trim() || null;
 /** Header your reverse proxy puts the visitor IP in (e.g. cf-connecting-ip). Unset: the TCP peer. */
 export const CLIENT_IP_HEADER = process.env.CLIENT_IP_HEADER?.toLowerCase();
 
-/** How long a session lasts without being used. */
-export const SESSION_IDLE_DAYS = Number(process.env.SESSION_IDLE_DAYS ?? 90);
+const days = (name: string, fallback: number) => {
+  const v = Number(process.env[name] || fallback);
+  if (!Number.isFinite(v) || v <= 0) throw new Error(`${name} must be a number of days (see server/.env.example)`);
+  return v;
+};
+/** A device that hasn't picked its own duration stays signed in this long without activity. */
+export const SESSION_IDLE_DAYS = days("SESSION_IDLE_DAYS", 90);
+/** However active, a session ends this long after its sign-in. */
+export const SESSION_MAX_DAYS = days("SESSION_MAX_DAYS", 90);
 
 /** Look on GitHub for a newer release. */
 export const UPDATE_CHECK = flag("UPDATE_CHECK", true);

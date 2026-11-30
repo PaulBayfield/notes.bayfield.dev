@@ -559,6 +559,9 @@ const MIGRATIONS: string[] = [
   ALTER TABLE events ADD COLUMN user_agent text;
   ALTER TABLE events ADD COLUMN via text;
   `,
+  /* each device picks how long it stays signed in without activity */ `
+  ALTER TABLE sessions ADD COLUMN idle_days integer NOT NULL DEFAULT 90;
+  `,
 ];
 
 export async function migrate() {

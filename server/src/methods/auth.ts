@@ -1,8 +1,9 @@
 // auth.*, installation.info, users.info, teams.create: who's signed in, how to sign in, the person's
 // other workspaces, and making a new one.
 
-import { APP_VERSION, DEV_LOGIN_USER, UPDATE_CHECK, WORKSPACE_CREATION, WORKSPACE_DOMAIN, oidc } from "../config.ts";
+import { APP_VERSION, DEV_LOGIN_USER, SESSION_MAX_DAYS, UPDATE_CHECK, WORKSPACE_CREATION, WORKSPACE_DOMAIN, oidc } from "../config.ts";
 import { sql } from "../db.ts";
+import { DEFAULT_DAYS, DURATIONS, isDuration, rememberDays, sessionExpiry } from "../sessions.ts";
 import { collaborationToken, signOutEverywhere, transferToken } from "../auth.ts";
 import { forbidden, invalid, notFound } from "../http.ts";
 import { teamPolicy, userPolicy } from "../policies.ts";
@@ -39,6 +40,24 @@ method("auth.info", async ({ user }) => {
     },
     policies: [teamPolicy(user, team), userPolicy(user, user)],
   };
+});
+
+/** How long this device stays signed in without activity (not in Outline). */
+method("sessions.info", async ({ caller }) => {
+  if (!caller.sessionId) throw forbidden("Only a signed-in device has a session");
+  const [s] = await sql<{ idleDays: number }[]>`SELECT idle_days FROM sessions WHERE id = ${caller.sessionId}`;
+  return { data: { days: s?.idleDays ?? DEFAULT_DAYS, choices: DURATIONS, maxDays: SESSION_MAX_DAYS } };
+});
+
+method("sessions.update", async ({ c, caller, params }) => {
+  if (!caller.sessionId) throw forbidden("Only a signed-in device has a session");
+  const days = params.raw.days;
+  if (!isDuration(days)) throw invalid("Pick one of the offered durations");
+  const [s] = await sql<{ createdAt: Date }[]>`SELECT created_at FROM sessions WHERE id = ${caller.sessionId}`;
+  if (!s) throw notFound();
+  await sql`UPDATE sessions SET idle_days = ${days}, expires_at = ${sessionExpiry(s.createdAt.getTime(), days)} WHERE id = ${caller.sessionId}`;
+  rememberDays(c, days);
+  return { success: true };
 });
 
 /** Signs the user out, everywhere (as Outline does). */

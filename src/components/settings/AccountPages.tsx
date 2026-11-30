@@ -10,6 +10,7 @@ import { Avatar } from "../Avatar";
 import { ConfirmDialog } from "../Dialogs";
 import type { BadgeStyle } from "../NotificationsButton";
 import { PageHeader, Row, Select, Switch, usePage } from "./common";
+import { SessionDuration } from "./SessionDuration";
 import { connectPrefs, disconnectPrefs, usePrefsStatus, activeCustomTheme, BASE_COLORS, PREFS_URL } from "../../lib/prefs";
 import { External } from "../icons";
 
@@ -187,6 +188,7 @@ export function PreferencesPage() {
   return (
     <>
       <PageHeader title={t("preferences")} hint={t("preferencesHint")} />
+      <SessionDuration />
       <section>
         <h3>{t("appearance")}</h3>
         <div className="theme-picker">

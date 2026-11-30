@@ -977,6 +977,16 @@ export const deleteUser = (id?: string) => call("users.delete", id ? { id } : {}
 
 export const suspendUser = (id: string) => call<Member>("users.suspend", { id }).then((r) => r.data);
 
+export interface SessionDuration {
+  days: number;
+  choices: number[];
+  maxDays: number;
+}
+
+export const sessionDuration = () => call<SessionDuration>("sessions.info").then((r) => r.data);
+
+export const setSessionDuration = (days: number) => call("sessions.update", { days });
+
 export const activateUser = (id: string) => call<Member>("users.activate", { id }).then((r) => r.data);
 
 export const resendInvite = (id: string) => call("users.resendInvite", { id });

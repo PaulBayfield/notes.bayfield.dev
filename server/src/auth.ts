@@ -16,7 +16,8 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Hono, type Context, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { DEV_LOGIN_USER, PUBLIC_URL, SECRET_KEY, SECURE_COOKIES, SESSION_IDLE_DAYS, oidc } from "./config.ts";
+import { DEV_LOGIN_USER, PUBLIC_URL, SECRET_KEY, SECURE_COOKIES, SESSION_MAX_DAYS, oidc } from "./config.ts";
+import { preferredDays, sessionExpiry } from "./sessions.ts";
 import { sql } from "./db.ts";
 import { randomToken, sha256 } from "./crypto.ts";
 import { ApiError, clientIp, unauthenticated } from "./http.ts";
@@ -42,24 +43,26 @@ const DAY = 24 * 60 * 60_000;
 
 async function startSession(c: Context, user: UserRow, client: "web" | "desktop"): Promise<string> {
   const token = randomToken();
+  const idleDays = preferredDays(c);
   await sql`
-    INSERT INTO sessions (id, user_id, client, user_agent, ip, expires_at)
+    INSERT INTO sessions (id, user_id, client, user_agent, ip, idle_days, expires_at)
     VALUES (${sha256(token)}, ${user.id}, ${client}, ${(c.req.header("User-Agent") ?? "").slice(0, 300)}, ${clientIp(c)},
-            ${new Date(Date.now() + SESSION_IDLE_DAYS * DAY)})`;
+            ${idleDays}, ${sessionExpiry(Date.now(), idleDays)})`;
   await sql`UPDATE users SET last_signed_in_at = now(), last_active_at = now() WHERE id = ${user.id}`;
-  setCookie(c, ACCESS_COOKIE, token, { httpOnly: true, secure: SECURE_COOKIES, sameSite: "Lax", path: "/", maxAge: 400 * 24 * 60 * 60 });
+  setCookie(c, ACCESS_COOKIE, token, { httpOnly: true, secure: SECURE_COOKIES, sameSite: "Lax", path: "/", maxAge: SESSION_MAX_DAYS * 24 * 60 * 60 });
   return token;
 }
 
 async function sessionUser(token: string, c: Context): Promise<{ user: UserRow; sessionId: string } | null> {
-  const [s] = await sql<{ id: string; userId: string; expiresAt: Date; lastSeenAt: Date }[]>`
-    SELECT id, user_id, expires_at, last_seen_at FROM sessions WHERE id = ${sha256(token)}`;
-  if (!s || s.expiresAt < new Date()) return null;
+  const [s] = await sql<{ id: string; userId: string; idleDays: number; createdAt: Date; expiresAt: Date; lastSeenAt: Date }[]>`
+    SELECT id, user_id, idle_days, created_at, expires_at, last_seen_at FROM sessions WHERE id = ${sha256(token)}`;
+  // The maximum age also covers sessions opened before it existed (or before it was lowered).
+  if (!s || s.expiresAt < new Date() || sessionExpiry(s.createdAt.getTime(), s.idleDays) < new Date()) return null;
   const user = await getUser(s.userId);
   if (!user || user.deletedAt || user.suspendedAt) return null;
   // Slide the idle expiry and the user's last activity, at most once a minute.
   if (Date.now() - s.lastSeenAt.getTime() > 60_000) {
-    await sql`UPDATE sessions SET last_seen_at = now(), expires_at = ${new Date(Date.now() + SESSION_IDLE_DAYS * DAY)}, ip = ${clientIp(c)} WHERE id = ${s.id}`;
+    await sql`UPDATE sessions SET last_seen_at = now(), expires_at = ${sessionExpiry(s.createdAt.getTime(), s.idleDays)}, ip = ${clientIp(c)} WHERE id = ${s.id}`;
     await sql`UPDATE users SET last_active_at = now(), last_active_ip = ${clientIp(c)} WHERE id = ${user.id}`;
   }
   return { user, sessionId: s.id };
@@ -89,8 +92,8 @@ export async function userFromCookieHeader(header: string | undefined): Promise<
     .find((c) => c.startsWith(`${ACCESS_COOKIE}=`))
     ?.slice(ACCESS_COOKIE.length + 1);
   if (!token) return null;
-  const [s] = await sql<{ userId: string; expiresAt: Date }[]>`SELECT user_id, expires_at FROM sessions WHERE id = ${sha256(decodeURIComponent(token))}`;
-  if (!s || s.expiresAt < new Date()) return null;
+  const [s] = await sql<{ userId: string; idleDays: number; createdAt: Date; expiresAt: Date }[]>`SELECT user_id, idle_days, created_at, expires_at FROM sessions WHERE id = ${sha256(decodeURIComponent(token))}`;
+  if (!s || s.expiresAt < new Date() || sessionExpiry(s.createdAt.getTime(), s.idleDays) < new Date()) return null;
   const user = await getUser(s.userId);
   return user && !user.deletedAt && !user.suspendedAt ? user : null;
 }
