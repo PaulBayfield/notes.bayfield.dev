@@ -49,7 +49,7 @@ const hocuspocus = Server.configure({
   extensions: REDIS_URL ? [new Redis({ createClient: () => new IORedis(REDIS_URL!), prefix: "notes" })] : [],
 
   async onAuthenticate({ token, documentName, connection }) {
-    const userId = verifyCollaborationToken(token);
+    const userId = await verifyCollaborationToken(token);
     if (!userId) throw new Error("Authentication required");
     const id = documentName.match(UUID)?.[1];
     const user = await getUser(userId);
@@ -134,6 +134,12 @@ async function store(documentName: string, document: Document) {
 // Content written through the API (documents.update with text, a revision restored…) while the
 // document is open: everyone editing it gets it at once.
 bus.on("change", async (e: ChangeEvent) => {
+  // Signed out by an admin: their open editors close, and can't reconnect without signing in again.
+  if (e.name === "users.signed_out") {
+    for (const doc of hocuspocus.documents.values())
+      for (const connection of doc.getConnections()) if ((connection.context as Context | undefined)?.userId === e.data.id) connection.close({ code: CLOSE.authenticationFailed, reason: "Signed out" });
+    return;
+  }
   if (!e.documentId) return;
   const name = `document.${e.documentId}`;
   const open = hocuspocus.documents.get(name);

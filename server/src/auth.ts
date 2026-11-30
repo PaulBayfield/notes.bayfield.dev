@@ -158,21 +158,25 @@ export function checkCsrf(c: Context, caller: Caller | null) {
 
 const sign = (payload: string) => createHmac("sha256", SECRET_KEY).update(payload).digest("base64url");
 
-/** A token the collaboration server accepts for 24 hours (auth.info's collaborationToken). */
-export function collaborationToken(userId: string): string {
-  const payload = Buffer.from(JSON.stringify({ u: userId, t: "collaboration", exp: Date.now() + DAY })).toString("base64url");
+/** A token the collaboration server accepts for 24 hours (auth.info's collaborationToken), while its session lasts. */
+export function collaborationToken(userId: string, sessionId: string | null): string {
+  const payload = Buffer.from(JSON.stringify({ u: userId, s: sessionId ? sha256(sessionId) : undefined, t: "collaboration", exp: Date.now() + DAY })).toString("base64url");
   return `${payload}.${sign(payload)}`;
 }
 
 /** The user a collaboration token belongs to, or null when it's forged or expired. */
-export function verifyCollaborationToken(token: string): string | null {
+export async function verifyCollaborationToken(token: string): Promise<string | null> {
   const [payload, mac] = token.split(".");
   if (!payload || !mac) return null;
   const expected = sign(payload);
   if (expected.length !== mac.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(mac))) return null;
   try {
-    const p = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { u: string; t: string; exp: number };
-    return p.t === "collaboration" && p.exp > Date.now() ? p.u : null;
+    const p = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { u: string; s?: string; t: string; exp: number };
+    if (p.t !== "collaboration" || p.exp <= Date.now()) return null;
+    if (!p.s) return p.u;
+    // Signed out since (here, or by an admin): the token is dead too.
+    const rows = await sql<{ id: string }[]>`SELECT id FROM sessions WHERE user_id = ${p.u} AND expires_at > now()`;
+    return rows.some((r) => sha256(r.id) === p.s) ? p.u : null;
   } catch {
     return null;
   }

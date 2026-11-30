@@ -85,6 +85,10 @@ setInterval(() => {
 // Changes, to whoever can see them.
 bus.on("change", async (e: ChangeEvent) => {
   if (!clients.size || e.name === "documents.content") return;
+  if (e.name === "users.signed_out") {
+    for (const c of clients) if (c.user.id === e.data.id) c.ws.close();
+    return;
+  }
   // Membership changes alter what people can see: refresh their access first.
   if (/add_user|remove_user|add_group|remove_group|groups\./.test(e.name)) for (const c of clients) c.access = undefined;
   const doc = e.documentId

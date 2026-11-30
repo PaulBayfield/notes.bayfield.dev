@@ -7,6 +7,7 @@ declare module "@hocuspocus/server" {
 
   export class Document extends Doc {
     name: string;
+    getConnections(): { context: unknown; close(event?: { code: number; reason: string }): void }[];
   }
 
   export interface ConnectionConfiguration {

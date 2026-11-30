@@ -22,7 +22,7 @@ publicMethod("auth.config", async ({ c }) => {
   return { data: { name: team.name, logo: team.avatarUrl ?? undefined, hostname: new URL(teamUrl(team)).host, providers, workspaceDomain: WORKSPACE_DOMAIN ?? undefined } };
 });
 
-method("auth.info", async ({ user }) => {
+method("auth.info", async ({ user, caller }) => {
   const team = await teamById(user.teamId);
   const [groups, others] = await Promise.all([
     sql<{ id: string; name: string }[]>`SELECT g.id, g.name FROM groups g JOIN group_users gu ON gu.group_id = g.id WHERE gu.user_id = ${user.id} AND g.deleted_at IS NULL`,
@@ -35,7 +35,7 @@ method("auth.info", async ({ user }) => {
       team: presentTeam(team),
       groups: groups.map((g) => ({ id: g.id, name: g.name })),
       groupUsers: [],
-      collaborationToken: collaborationToken(user.id),
+      collaborationToken: collaborationToken(user.id, caller.sessionId),
       availableTeams: [available(team, true), ...others.map((t) => available(t, false))],
     },
     policies: [teamPolicy(user, team), userPolicy(user, user)],

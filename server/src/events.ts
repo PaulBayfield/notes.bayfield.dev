@@ -57,7 +57,7 @@ const LOGGED = new Set(
     collections: "create update delete archive restore move add_user remove_user add_group remove_group",
     comments: "create delete",
     groups: "create update delete add_user remove_user",
-    users: "create update_role suspend activate delete invite promote demote",
+    users: "create update_role sign_out suspend activate delete invite promote demote",
     shares: "create update revoke",
     teams: "create update",
     apiKeys: "create delete",

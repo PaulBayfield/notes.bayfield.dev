@@ -13,6 +13,7 @@ import {
   removeGroupUser,
   resendInvite,
   setUserRole,
+  signOutUser,
   suspendUser,
   deleteUser,
   updateGroup,
@@ -124,6 +125,7 @@ export function UsersPage() {
                 : abilities("suspend") && u.id !== me.id
                   ? [{ label: t("suspend"), danger: true, onClick: () => void act(() => suspendUser(u.id), t("userSuspended", { name: u.name })) }]
                   : []),
+              ...(isAdmin && u.id !== me.id && !invited ? [{ label: t("signOutEverywhere"), onClick: () => void act(() => signOutUser(u.id), t("userSignedOut", { name: u.name })) }] : []),
               ...(isAdmin && u.id !== me.id ? [{ label: t("deleteUser"), danger: true, onClick: () => setDeleting(u) }] : []),
             ];
             return (

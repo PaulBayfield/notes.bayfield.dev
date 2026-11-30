@@ -90,6 +90,16 @@ method("users.suspend", async (call) => {
   return { data: presentUser(updated, { includeDetails: true }), policies: [userPolicy(call.user, updated)] };
 });
 
+/** Signs someone out of every device (not in Outline). Their API keys and connected apps keep working. */
+method("users.sign_out", async (call) => {
+  const u = await adminTarget(call);
+  if (u.id === call.user.id) throw invalid("Sign yourself out from the account menu");
+  await sql`DELETE FROM sessions WHERE user_id = ${u.id}`;
+  publish({ name: "users.signed_out", data: { id: u.id }, teamId: u.teamId, userIds: [u.id], actorId: call.user.id });
+  audit({ name: "users.sign_out", data: { userId: u.id, name: u.name }, teamId: u.teamId, actorId: call.user.id });
+  return { success: true };
+});
+
 method("users.activate", async (call) => {
   const u = await adminTarget(call);
   const [updated] = await sql<UserRow[]>`UPDATE users SET suspended_at = NULL, suspended_by_id = NULL, updated_at = now() WHERE id = ${u.id} RETURNING *`;

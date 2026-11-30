@@ -20,7 +20,7 @@ const EVENT_GROUPS: [string, string[] | null][] = [
   ["documents", ["documents.create", "documents.publish", "documents.unpublish", "documents.archive", "documents.restore", "documents.delete", "documents.permanent_delete", "documents.move"]],
   ["collections", ["collections.create", "collections.update", "collections.delete", "collections.archive", "collections.restore", "collections.move"]],
   ["access", ["collections.add_user", "collections.remove_user", "collections.add_group", "collections.remove_group", "documents.add_user", "documents.remove_user", "documents.add_group", "documents.remove_group"]],
-  ["people", ["users.create", "users.update_role", "users.suspend", "users.activate", "users.delete", "users.invite", "groups.create", "groups.update", "groups.delete", "groups.add_user", "groups.remove_user"]],
+  ["people", ["users.create", "users.update_role", "users.sign_out", "users.suspend", "users.activate", "users.delete", "users.invite", "groups.create", "groups.update", "groups.delete", "groups.add_user", "groups.remove_user"]],
   ["sharing", ["shares.create", "shares.update", "shares.revoke"]],
   ["security", ["apiKeys.create", "apiKeys.delete", "teams.update", "teams.create"]],
 ];

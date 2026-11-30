@@ -977,6 +977,8 @@ export const deleteUser = (id?: string) => call("users.delete", id ? { id } : {}
 
 export const suspendUser = (id: string) => call<Member>("users.suspend", { id }).then((r) => r.data);
 
+export const signOutUser = (id: string) => call("users.sign_out", { id });
+
 export interface SessionDuration {
   days: number;
   choices: number[];
