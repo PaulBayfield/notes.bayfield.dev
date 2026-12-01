@@ -7,7 +7,8 @@ import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { DEV_LOGIN_USER, DIST_DIR, PORT, PUBLIC_URL, UPLOAD_MAX_SIZE, oidc } from "./config.ts";
+import { DEV_LOGIN_USER, DIST_DIR, PORT, PUBLIC_URL, UPLOAD_MAX_SIZE, oidc, umami } from "./config.ts";
+import { withAnalytics } from "./analytics.ts";
 import { migrate, sql } from "./db.ts";
 import { authRoutes, cleanUpAuth, csrfCookie, desktopRedirectPage, type AppEnv } from "./auth.ts";
 import { ApiError, clientIp } from "./http.ts";
@@ -103,7 +104,7 @@ app.get("/app", (c) => c.redirect("/", 301));
 app.get("/app/*", (c) => c.redirect(c.req.path.slice(4) + (new URL(c.req.url).search || ""), 301));
 
 const indexPath = resolve(DIST_DIR, "index.html");
-const indexHtml = existsSync(indexPath) ? readFileSync(indexPath, "utf8") : null;
+const indexHtml = existsSync(indexPath) ? withAnalytics(readFileSync(indexPath, "utf8")) : null;
 if (indexHtml) {
   app.use("/assets/*", async (c, next) => {
     await next();
@@ -129,6 +130,7 @@ startJobs();
 const server = serve({ fetch: app.fetch, port: PORT }, ({ port }) => {
   console.log(`Notes server on http://localhost:${port} (public URL ${PUBLIC_URL})`);
   console.log(`  sign-in: ${[oidc && `OIDC (${oidc.name})`, DEV_LOGIN_USER && `development sign-in as ${DEV_LOGIN_USER}`].filter(Boolean).join(", ")}`);
+  console.log(`  analytics: ${umami ? `Umami (${new URL(umami.hostUrl ?? umami.scriptUrl).origin})` : "off"}`);
 });
 
 // WebSockets: live collaboration and live updates, on the same port as the API.

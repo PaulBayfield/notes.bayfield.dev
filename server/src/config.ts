@@ -116,5 +116,38 @@ export const SESSION_IDLE_DAYS = days("SESSION_IDLE_DAYS", 90);
 /** However active, a session ends this long after its sign-in. */
 export const SESSION_MAX_DAYS = days("SESSION_MAX_DAYS", 90);
 
+/** An http(s) URL from the environment, or null when unset; anything else stops the server. */
+function httpUrl(name: string): URL | null {
+  const v = process.env[name]?.trim();
+  if (!v) return null;
+  try {
+    const url = new URL(v);
+    if (url.protocol === "https:" || url.protocol === "http:") return url;
+  } catch {
+    // Reported below.
+  }
+  throw new Error(`${name} should be an http(s) URL`);
+}
+
+/**
+ * Umami analytics (https://umami.is): its tracker script on the web app's pages, when UMAMI_WEBSITE_ID
+ * and UMAMI_SCRIPT_URL are set. What it may send is in analytics.ts; public share pages don't have it.
+ */
+export const umami = (() => {
+  const websiteId = process.env.UMAMI_WEBSITE_ID?.trim();
+  const scriptUrl = httpUrl("UMAMI_SCRIPT_URL");
+  if (!websiteId && !scriptUrl) return null;
+  if (!websiteId || !scriptUrl) throw new Error("Umami needs both UMAMI_WEBSITE_ID and UMAMI_SCRIPT_URL");
+  if (!/^[\w-]{1,64}$/.test(websiteId)) throw new Error("UMAMI_WEBSITE_ID should be the website's id from Umami (a UUID)");
+  return {
+    websiteId,
+    scriptUrl: scriptUrl.href,
+    /** Where the tracker sends its data, when not where the script comes from (data-host-url). */
+    hostUrl: httpUrl("UMAMI_HOST_URL")?.href.replace(/\/+$/, "") ?? null,
+    /** Only track on these hostnames (data-domains), e.g. to leave development out. */
+    domains: list("UMAMI_DOMAINS"),
+  };
+})();
+
 /** Look on GitHub for a newer release. */
 export const UPDATE_CHECK = flag("UPDATE_CHECK", true);
