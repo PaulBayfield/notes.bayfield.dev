@@ -7,6 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
+  // One React, also while @paulbayfield/ui is linked from a local folder (it has its own node_modules).
+  resolve: { dedupe: ["react", "react-dom"] },
 
   // The web build is served under Outline's own origin (e.g. https://notes.bayfield.dev/app/),
   // so it can use the browser's Outline session. Set with VITE_BASE=/app/ when building it.

@@ -5,6 +5,8 @@
 # the second runs the server, which serves both.
 
 FROM node:24-alpine AS web
+# @paulbayfield/ui is installed from its GitHub tag.
+RUN apk add --no-cache git
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
