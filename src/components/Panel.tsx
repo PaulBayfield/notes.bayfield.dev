@@ -6,13 +6,13 @@ import type { PresenceUser } from "../editor/collab";
 import type { DocMeta } from "./DocumentView";
 import { isTauri } from "../lib/platform";
 import { useSettings } from "../lib/settings";
-import { ShortcutList } from "./SettingsDialog";
+import { ShortcutList } from "./settings/pages";
+import { MOBILE_QUERY, useShell } from "@paulbayfield/ui";
 import { WindowControls } from "./Toolbar";
 import { Comments } from "./Comments";
 import { History, Insights } from "./History";
 import { Crosshair, FileText, HistoryIcon, Info, ListTree, MessageSquare, X } from "./icons";
 import { EntityIcon } from "./EntityIcon";
-import { MOBILE_QUERY } from "../lib/useMediaQuery";
 
 export type PanelTab = "contents" | "comments" | "history" | "insights";
 
@@ -45,20 +45,21 @@ interface Props {
   contentsOnly?: boolean;
   /** The table of contents is beside the document (the workspace's "left" setting): no Contents tab. */
   tocBeside?: boolean;
-  /** Set when the panel slides over the page (narrow windows): it gets its own close button. */
-  onClose?: () => void;
 }
 
 /** Right panel: contents, details and comments of the open document, or the shortcuts. */
 export function Panel(p: Props) {
   const { t, settings, update } = useSettings();
   const { meta, headings } = p;
+  // Over the page (narrow windows, phones) the panel gets its own close button.
+  const { panelOverlaid, closePanel } = useShell();
+  const onClose = panelOverlaid ? closePanel : undefined;
   const tabs = p.tocBeside ? TABS.filter(([id]) => id !== "contents") : TABS;
   const tab: PanelTab = p.contentsOnly ? "contents" : p.tocBeside && p.tab === "contents" ? "comments" : p.tab;
   const sync = settings.tocSync;
 
   return (
-    <aside className={`panel${p.onClose ? " overlay" : ""}`}>
+    <aside className={`panel${onClose ? " overlay" : ""}`}>
       <div className="panel-header" data-tauri-drag-region>
         {meta && !p.contentsOnly ? (
           <div className="panel-tabs" role="tablist">
@@ -74,8 +75,8 @@ export function Panel(p: Props) {
           </span>
         )}
         <div className="toolbar-spacer" data-tauri-drag-region />
-        {p.onClose && (
-          <button className="icon-button panel-close" title={`${t("close")} (Esc)`} aria-label={t("close")} onClick={p.onClose}>
+        {onClose && (
+          <button className="icon-button panel-close" title={`${t("close")} (Esc)`} aria-label={t("close")} onClick={onClose}>
             <X size={16} />
           </button>
         )}
@@ -126,7 +127,7 @@ export function Panel(p: Props) {
             viewRef={p.viewRef}
             scroller={() => document.getElementById("doc-scroll")}
             active={tab === "contents" && !!meta}
-            onPicked={() => p.onClose && matchMedia(MOBILE_QUERY).matches && p.onClose()}
+            onPicked={() => onClose && matchMedia(MOBILE_QUERY).matches && onClose()}
           />
         )}
       </div>

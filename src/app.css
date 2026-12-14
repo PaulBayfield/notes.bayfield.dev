@@ -1300,12 +1300,6 @@ body.resizing {
   color: #fff;
   font-weight: 600;
 }
-.avatar {
-  background: none;
-  padding: 0;
-  display: grid;
-  place-items: center;
-}
 .presence-avatar {
   display: grid;
   border-radius: 50%;

@@ -2,17 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, chooseAndUploadImage, deleteUser, installationInfo, setNotification, updateMe, type InstallationInfo } from "../../lib/api";
 import { getAutostart, setAutostart } from "../../lib/desktop";
 import { SYSTEM_SPELLING } from "../../editor/spelling";
-import type { StringKey } from "../../lib/i18n";
+import type { AnyKey as StringKey } from "../../lib/i18n";
 import { isTauri, openExternal } from "../../lib/platform";
 import { APP_VERSION, canInstallUpdates, installStatus, RELEASES_URL, useInstallUpdate, useUpdateCheck } from "../../lib/updates";
-import { useSettings, type Settings, type Theme } from "../../lib/settings";
+import { useSettings, type Settings } from "../../lib/settings";
 import { Avatar } from "../Avatar";
 import { ConfirmDialog } from "../Dialogs";
 import type { BadgeStyle } from "../NotificationsButton";
 import { PageHeader, Row, Select, Switch, usePage } from "./common";
 import { SessionDuration } from "./SessionDuration";
-import { connectPrefs, disconnectPrefs, usePrefsStatus, activeCustomTheme, BASE_COLORS, PREFS_URL } from "../../lib/prefs";
-import { External } from "../icons";
+import { PreferencesPage as SharedPreferencesPage } from "@paulbayfield/ui";
 
 /** The colours behind an initial (the server's palette for new accounts). */
 const AVATAR_COLORS = ["#FF5C80", "#FF5C00", "#FFBA00", "#20C997", "#10B981", "#0EA5E9", "#3B82F6", "#6366F1", "#8B5CF6", "#A855F7", "#EC4899", "#F43F5E"];
@@ -135,14 +134,6 @@ export function ProfilePage() {
   );
 }
 
-const THEMES: { id: Theme; label: StringKey }[] = [
-  { id: "system", label: "themeSystem" },
-  { id: "light", label: "themeLight" },
-  { id: "dark", label: "themeDark" },
-  { id: "rosepine", label: "themeRosepine" },
-  { id: "rosepine-dawn", label: "themeRosepineDawn" },
-];
-
 /** Launch at startup (and minimized or not), and what the close button does. */
 function DesktopSettings() {
   const { t, settings, update } = useSettings();
@@ -181,125 +172,78 @@ export function PreferencesPage() {
   const { me, setMe, flash, onError } = usePage();
   const badge = (me.preferences?.notificationBadge as BadgeStyle | undefined) ?? "count";
 
-  const select = <K extends "font" | "language">(key: K, options: [Settings[K], string][]) => (
+  const select = <K extends "font">(key: K, options: [Settings[K], string][]) => (
     <Select value={settings[key]} options={options} onChange={(v) => update({ [key]: v } as Partial<Settings>)} />
   );
 
   return (
     <>
-      <PageHeader title={t("preferences")} hint={t("preferencesHint")} />
-      <SessionDuration />
-      <section>
-        <h3>{t("appearance")}</h3>
-        <div className="theme-picker">
-          {THEMES.map(({ id, label }) => (
-            <button key={id} className={`theme-card${!activeCustomTheme(settings) && settings.theme === id ? " active" : ""}`} onClick={() => update({ theme: id, customTheme: "" })}>
-              <span className={`theme-preview ${id}`}>
-                <span />
-                <span />
-                <span />
-              </span>
-              <span className="theme-card-name">{t(label)}</span>
-            </button>
-          ))}
-          {settings.customThemes.map((theme) => {
-            const c = { ...BASE_COLORS[theme.base], ...theme.colors };
-            return (
-              <button
-                key={theme.id}
-                className={`theme-card${activeCustomTheme(settings)?.id === theme.id ? " active" : ""}`}
-                title={theme.name}
-                onClick={() => update({ theme: theme.base, customTheme: theme.id })}
-              >
-                <span className="theme-preview" style={{ background: c.bg, borderColor: c["border-strong"] }}>
-                  <span style={{ background: c["bg-sidebar"] }} />
-                  <span style={{ background: c.primary }} />
-                  <span style={{ background: c.accent }} />
-                </span>
-                <span className="theme-card-name">{theme.name}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="theme-manage">
-          {t("manageThemesHint")}{" "}
-          <button className="theme-manage-link" onClick={() => void openExternal(PREFS_URL)}>
-            {t("manageThemes")}
-            <External size={13} />
-          </button>
-        </p>
-      </section>
-      <section className="settings-rows">
-        <Row label={t("language")}>
-          {select("language", [
-            ["auto", t("automatic")],
-            ["fr", "Français"],
-            ["en", "English"],
-          ])}
-        </Row>
-        <Row label={t("notificationBadge")} hint={t("notificationBadgeHint")}>
-          <Select<BadgeStyle>
-            value={badge}
-            options={[
-              ["count", t("badgeCount")],
-              ["indicator", t("badgeIndicator")],
-              ["disabled", t("badgeDisabled")],
-            ]}
-            onChange={(v) => {
-              const preferences = { ...me.preferences, notificationBadge: v };
-              setMe({ preferences });
-              updateMe({ preferences }).then(() => flash(t("saved")), onError);
-            }}
-          />
-        </Row>
-      </section>
-      <PrefsSyncRow />
-      <section className="settings-rows">
-        <h3>{t("editorSection")}</h3>
-        <Row label={t("font")}>
-          {select("font", [
-            ["sans", t("fontSans")],
-            ["serif", t("fontSerif")],
-            ["mono", t("fontMono")],
-          ])}
-        </Row>
-        <Row label={t("fontSize")}>
-          <Select
-            value={String(settings.fontSize)}
-            options={[14, 15, 16, 17, 18, 20].map((n) => [String(n), `${n}px`])}
-            onChange={(v) => update({ fontSize: Number(v) })}
-          />
-        </Row>
-        <Row label={t("fullWidth")}>
-          <Switch checked={settings.fullWidth} onChange={(on) => update({ fullWidth: on })} />
-        </Row>
-        <Row label={t("tocSync")} hint={t("tocSyncHint")}>
-          <Switch checked={settings.tocSync} onChange={(on) => update({ tocSync: on })} />
-        </Row>
-        <Row label={t("spellcheck")}>
-          <Switch checked={settings.spellcheck} onChange={(on) => update({ spellcheck: on })} />
-        </Row>
-        {SYSTEM_SPELLING && (
-          <Row label={t("autocorrect")} hint={t("autocorrectHint")} disabled={!settings.spellcheck}>
-            <Switch checked={settings.autocorrect} disabled={!settings.spellcheck} onChange={(on) => update({ autocorrect: on })} />
+      <SharedPreferencesPage appName={t("appName")}>
+        <section className="settings-rows">
+          <Row label={t("notificationBadge")} hint={t("notificationBadgeHint")}>
+            <Select<BadgeStyle>
+              value={badge}
+              options={[
+                ["count", t("badgeCount")],
+                ["indicator", t("badgeIndicator")],
+                ["disabled", t("badgeDisabled")],
+              ]}
+              onChange={(v) => {
+                const preferences = { ...me.preferences, notificationBadge: v };
+                setMe({ preferences });
+                updateMe({ preferences }).then(() => flash(t("saved")), onError);
+              }}
+            />
           </Row>
-        )}
-        <Row label={t("minimiseCursorNames")} hint={t("minimiseCursorNamesHint")}>
-          <Switch checked={settings.minimiseCursorNames} onChange={(on) => update({ minimiseCursorNames: on })} />
-        </Row>
-        <Row label={t("smartText")} hint={t("smartTextHint")}>
-          <Switch
-            checked={me.preferences?.enableSmartText !== false}
-            onChange={(on) => {
-              // Saved in Outline, which reads the same preference.
-              const preferences = { ...me.preferences, enableSmartText: on };
-              setMe({ preferences });
-              updateMe({ preferences }).then(() => flash(t("saved")), onError);
-            }}
-          />
-        </Row>
-      </section>
-      {isTauri && <DesktopSettings />}
+        </section>
+        <SessionDuration />
+        <section className="settings-rows">
+          <h3>{t("editorSection")}</h3>
+          <Row label={t("font")}>
+            {select("font", [
+              ["sans", t("fontSans")],
+              ["serif", t("fontSerif")],
+              ["mono", t("fontMono")],
+            ])}
+          </Row>
+          <Row label={t("fontSize")}>
+            <Select
+              value={String(settings.fontSize)}
+              options={[14, 15, 16, 17, 18, 20].map((n) => [String(n), `${n}px`])}
+              onChange={(v) => update({ fontSize: Number(v) })}
+            />
+          </Row>
+          <Row label={t("fullWidth")}>
+            <Switch checked={settings.fullWidth} onChange={(on) => update({ fullWidth: on })} />
+          </Row>
+          <Row label={t("tocSync")} hint={t("tocSyncHint")}>
+            <Switch checked={settings.tocSync} onChange={(on) => update({ tocSync: on })} />
+          </Row>
+          <Row label={t("spellcheck")}>
+            <Switch checked={settings.spellcheck} onChange={(on) => update({ spellcheck: on })} />
+          </Row>
+          {SYSTEM_SPELLING && (
+            <Row label={t("autocorrect")} hint={t("autocorrectHint")} disabled={!settings.spellcheck}>
+              <Switch checked={settings.autocorrect} disabled={!settings.spellcheck} onChange={(on) => update({ autocorrect: on })} />
+            </Row>
+          )}
+          <Row label={t("minimiseCursorNames")} hint={t("minimiseCursorNamesHint")}>
+            <Switch checked={settings.minimiseCursorNames} onChange={(on) => update({ minimiseCursorNames: on })} />
+          </Row>
+          <Row label={t("smartText")} hint={t("smartTextHint")}>
+            <Switch
+              checked={me.preferences?.enableSmartText !== false}
+              onChange={(on) => {
+                // Saved in Outline, which reads the same preference.
+                const preferences = { ...me.preferences, enableSmartText: on };
+                setMe({ preferences });
+                updateMe({ preferences }).then(() => flash(t("saved")), onError);
+              }}
+            />
+          </Row>
+        </section>
+        {isTauri && <DesktopSettings />}
+      </SharedPreferencesPage>
     </>
   );
 }
@@ -533,32 +477,3 @@ export function AboutPage() {
   );
 }
 
-/** Theme and language shared with the other bayfield.dev apps, through prefs.bayfield.dev. */
-function PrefsSyncRow() {
-  const { t } = useSettings();
-  const { status, email } = usePrefsStatus();
-  const hint =
-    status === "connected"
-      ? t("prefsConnected", { email: email ?? "" })
-      : status === "connecting"
-        ? t("prefsApprove")
-        : status === "offline"
-          ? t("prefsOffline")
-          : t("prefsHint");
-  return (
-    <section className="settings-rows">
-      <h3>{t("prefsTitle")}</h3>
-      <Row label={t("prefsLabel")} hint={hint}>
-        {status === "connected" ? (
-          <button className="text-button" onClick={() => void disconnectPrefs()}>
-            {t("prefsDisconnect")}
-          </button>
-        ) : status === "disconnected" || status === "connecting" ? (
-          <button className="primary-button" onClick={() => void connectPrefs("Notes")}>
-            {t("prefsConnect")}
-          </button>
-        ) : null}
-      </Row>
-    </section>
-  );
-}

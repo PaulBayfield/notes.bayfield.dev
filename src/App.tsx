@@ -1,31 +1,32 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import type { EditorView } from "prosemirror-view";
-import { AuthError, createDocument, type Team, listEmojis, moveCollection, moveDocument, moveStar, publishDocument, resolveUrl, usersByIds, type Doc, type User } from "./lib/api";
+import { AuthError, authInfo, createDocument, type Envelope, type Team, listEmojis, moveCollection, moveDocument, moveStar, publishDocument, resolveUrl, usersByIds, type Doc, type User } from "./lib/api";
 import { onRealtime } from "./lib/realtime";
 import { setCustomEmoji } from "./editor/emoji";
 import { refreshCollaborationToken, restoreSession, signOut, type Session } from "./lib/auth";
-import { isMac, isTauri, openExternal } from "./lib/platform";
-import { canInstallUpdates, installStatus, useInstallUpdate, useUpdateCheck } from "./lib/updates";
+import { isMac, isTauri, mod, openExternal } from "./lib/platform";
+import { APP_VERSION, canInstallUpdates, installStatus, useInstallUpdate, useUpdateCheck } from "./lib/updates";
 import { parseRoute, parseTabPath, routePath, tabPath, useTabs, type Route } from "./lib/router";
 import { SettingsProvider, forServer, useSettings } from "./lib/settings";
 import { rememberAccount } from "./lib/accounts";
 import { WorkspaceDialog } from "./components/WorkspaceDialog";
 import { clearTray, useDesktopSync, useTrayRecents } from "./lib/desktop";
-import { MOBILE_QUERY, useMediaQuery } from "./lib/useMediaQuery";
+import { AppShell, useMediaQuery, useShell, type ShellValue } from "@paulbayfield/ui";
 import { useWorkspace } from "./lib/workspace";
 import type { EditorStatus, Heading } from "./editor/Editor";
 import type { PresenceUser } from "./editor/collab";
 import { OPEN_COLLECTION_EVENT } from "./editor/nodeviews";
 import { closeAll as closeAllCollab } from "./editor/collab";
-import { Sidebar, type DocTarget, type DropTarget } from "./components/Sidebar";
-import { PublishButton, Toolbar, type Crumb } from "./components/Toolbar";
+import { NotesSidebar, type DocTarget, type DropTarget } from "./components/Sidebar";
+import { Crumbs, FocusBar, NavButtons, PublishButton, ToolbarActions, WindowControls, type Crumb } from "./components/Toolbar";
 import { useDocumentActions } from "./components/DocumentActions";
 import { menu as tidyMenu, type MenuEntry } from "./components/Menu";
 import { editorAt } from "./editor/registry";
 import { DocumentView, type DocMeta } from "./components/DocumentView";
 import { CollectionView, Home } from "./components/Home";
 import { SearchDialog } from "./components/SearchDialog";
-import { SettingsDialog, type SettingsPage } from "./components/SettingsDialog";
+import { useSettingsPages } from "./components/settings/pages";
+import type { SettingsContextValue } from "./components/settings/common";
 import { Panel, type PanelTab } from "./components/Panel";
 import { contextMenuFor } from "./components/appContextMenu";
 import { Tooltips } from "./components/Tooltips";
@@ -39,11 +40,10 @@ import { MediaHost } from "./components/MediaHost";
 import { TabBar, type TabInfo } from "./components/TabBar";
 import { Pane } from "./components/Pane";
 import { EntityIcon } from "./components/EntityIcon";
-import { Archive, FileText, Home as HomeIcon, Pencil, Trash } from "./components/icons";
+import { Archive, Compose, FileText, Home as HomeIcon, Pencil, Trash } from "./components/icons";
 import { NotificationsButton, type BadgeStyle } from "./components/NotificationsButton";
 import { setSmartText } from "./editor/rules";
 import { addWord, checkWord, replaceWord, setAutocorrect, SYSTEM_SPELLING, wordAt } from "./editor/spelling";
-import { usePrefsSync } from "./lib/prefs";
 
 
 export default function App() {
@@ -144,27 +144,17 @@ function NotesApp({
   onAddWorkspace: (server?: string) => void;
 }) {
   const { t, settings, update } = useSettings();
-  // Theme and language are shared with the other bayfield.dev apps (prefs.bayfield.dev).
-  usePrefsSync({ theme: settings.theme, customThemes: settings.customThemes, customTheme: settings.customTheme, language: settings.language }, update);
-  const mobile = useMediaQuery(MOBILE_QUERY);
   const wide = useMediaQuery("(min-width: 1100px)");
   const roomForToc = useMediaQuery("(min-width: 1280px)");
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  /**
-   * Narrower than 1100px the side panel slides over the page instead of sitting beside it, so it
-   * opens on demand (and isn't reopened by the saved setting on every load).
-   */
-  const [panelOverlay, setPanelOverlay] = useState(false);
+  /** The shell (@paulbayfield/ui) rendered below: its panel, search and settings, for the handlers here. */
+  const shell = useRef<ShellValue | null>(null);
   /** Shows the side panel: docked on wide windows, over the page on narrower ones. */
-  const showPanel = () => (wide ? update({ panel: true }) : setPanelOverlay(true));
+  const showPanel = () => shell.current?.openPanel();
   /** Focus mode: the sidebar, the side panel and the tabs are hidden, only the page is left. */
   const [focus, setFocus] = useState(false);
   const errors = useErrors();
   const [toast, setToast] = useState<{ message: string; undo?: () => void; label?: string } | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [workspacesOpen, setWorkspacesOpen] = useState(false);
-  /** The open settings page, if any. */
-  const [settingsOpen, setSettingsOpen] = useState<SettingsPage | true | false>(false);
   /** The open right-click menu. `onDismiss` runs when it closes, whatever closed it. */
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; onDismiss?: () => void } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -239,9 +229,11 @@ function NotesApp({
     (r: Route, newTab = false) => {
       if (newTab) openTab(r, false);
       else navigate(r);
-      if (mobile) setDrawerOpen(false);
+      // On phones the sidebar is a drawer: picking a page puts it away.
+      const sh = shell.current;
+      if (sh?.mobile && sh.sidebarVisible) sh.toggleSidebar();
     },
-    [navigate, openTab, mobile],
+    [navigate, openTab],
   );
 
   // People who have edited the open page, for the header (hidden when insights are off, as in Outline).
@@ -454,28 +446,11 @@ function NotesApp({
   /** Focus mode keeps the table of contents on request (and remembers it until reload). */
   const [focusToc, setFocusToc] = useState(false);
   const focusTocVisible = focus && focusToc && route.name === "doc" && !!meta;
-  // Showing the sidebar leaves focus mode; the panel key toggles the table of contents there.
-  const toggleSidebar = () => {
-    if (focus) {
-      setFocus(false);
-      if (mobile ? drawerOpen : settings.sidebar) return;
-    }
-    if (mobile) setDrawerOpen((o) => !o);
-    else update({ sidebar: !settings.sidebar });
-  };
-  const panelVisible = (wide ? settings.panel : panelOverlay) && !focus;
   // The workspace's table of contents position (Outline's tocPosition, "left" by default): beside the
   // document when there's room for it, otherwise in the panel.
   const tocBeside = (session.team.preferences?.tocPosition ?? "left") === "left" && roomForToc && !focus && !split;
   const toggleFocusToc = () => setFocusToc((v) => !v);
-  const togglePanel = () => (focus ? toggleFocusToc() : wide ? update({ panel: !settings.panel }) : setPanelOverlay((o) => !o));
-  /** The panel slides over the page: a backdrop and its own close button put it away. */
-  const panelOverlaid = !wide && (panelVisible || focusTocVisible);
-  const closePanel = () => (focus ? setFocusToc(false) : wide ? update({ panel: false }) : setPanelOverlay(false));
-  const toggleFocus = () => {
-    setFocus((f) => !f);
-    setDrawerOpen(false);
-  };
+  const toggleFocus = () => setFocus((f) => !f);
 
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandler.current = (e: KeyboardEvent) => {
@@ -486,21 +461,14 @@ function NotesApp({
     const ctrl = isMac ? e.metaKey : e.ctrlKey;
     if (!isMac && e.metaKey) return;
     const k = e.key.toLowerCase();
-    const typing = e.target instanceof HTMLElement && !!e.target.closest("input, textarea, select, [contenteditable='true']");
-    if (ctrl && !e.altKey && (k === "k" || k === "p")) setSearchOpen(true);
+    // The shell (@paulbayfield/ui) has the shared keys: search (Ctrl+K), the sidebar, the panel,
+    // settings, and Esc (the panel over the page, then focus mode). Ctrl+P is search too.
+    if (ctrl && !e.altKey && k === "p") shell.current?.openSearch();
     else if (ctrl && !e.altKey && e.shiftKey && k === "f") toggleFocus();
-    // Escape puts away the panel when it covers the page, then leaves focus mode, unless it's
-    // closing something else (a menu, a dialog, find).
-    else if (panelOverlaid && e.key === "Escape" && !document.querySelector("[role='dialog'], [role='menu'], .menu")) closePanel();
-    else if (focus && e.key === "Escape" && !actions.findOpen && !document.querySelector("[role='dialog'], [role='menu'], .menu")) setFocus(false);
     else if (ctrl && !e.altKey && !e.shiftKey && k === "f" && meta) actions.setFindOpen(true);
     else if (ctrl && e.altKey && k === "p" && meta) actions.present();
     else if (ctrl && e.shiftKey && k === "i" && meta) openPanel("insights");
     else if (ctrl && !e.altKey && k === "n") void newDoc();
-    else if (ctrl && !e.altKey && !e.shiftKey && (k === "b" || k === "\\")) toggleSidebar();
-    else if ((ctrl && k === ".") || (!ctrl && !e.altKey && k === "." && !typing)) togglePanel();
-    else if (!ctrl && !e.altKey && k === "\\" && !typing) toggleSidebar();
-    else if (ctrl && k === ",") setSettingsOpen(true);
     // Tabs, as in a browser.
     else if (ctrl && !e.altKey && !e.shiftKey && k === "t") router.openTab();
     else if (ctrl && !e.altKey && e.shiftKey && k === "t") router.reopenClosedTab();
@@ -772,7 +740,6 @@ function NotesApp({
     window.addEventListener("pointerup", onUp);
   };
 
-  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const doSignOut = () => {
     clearTray();
@@ -780,46 +747,60 @@ function NotesApp({
     void signOut().finally(onSignedOut);
   };
 
+  // The account and workspace (Outline's auth.info) for the settings pages, fetched again as one opens.
+  const [auth, setAuth] = useState<{ me: User; team: Team; policies: Envelope<unknown> } | null>(null);
+  const refreshAuth = useCallback(() => {
+    authInfo().then((res) => setAuth({ me: res.data.user, team: res.data.team, policies: res }), onError);
+  }, [onError]);
+  useEffect(refreshAuth, [refreshAuth]);
+  const settingsContext = useMemo<SettingsContextValue | null>(
+    () =>
+      auth && {
+        ...auth,
+        server: session.server,
+        workspace,
+        setMe: (patch) => {
+          setAuth((a) => a && { ...a, me: { ...a.me, ...patch } });
+          onUserChange(patch);
+        },
+        setTeam: (team) => {
+          setAuth((a) => a && { ...a, team });
+          onTeamChange(team);
+        },
+        flash,
+        onError,
+        onNavigate: (r) => {
+          shell.current?.closeSettings();
+          go(r);
+        },
+        onSignOut: doSignOut,
+      },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [auth, session.server, workspace],
+  );
+  const settingsPages = useSettingsPages({ context: settingsContext, refresh: refreshAuth });
+
   return (
-    <div className={`app${focus ? " focus-mode" : ""}${settings.minimiseCursorNames ? " cursor-names-min" : ""}`}>
-      {mobile && drawerOpen && <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)} />}
-      {(mobile ? drawerOpen : settings.sidebar && !focus) && (
-        <Sidebar
-          workspace={workspace}
-          meId={session.user.id}
-          route={route}
-          activeDocId={meta?.doc.id}
-          onNavigate={go}
-          onNewDoc={(c, parent) => void newDoc(c, parent)}
-          onSearch={() => setSearchOpen(true)}
-          onClose={() => (mobile ? setDrawerOpen(false) : update({ sidebar: false }))}
-          onContextMenu={openContextMenu}
-          onMove={(id, target) => void moveDoc(id, target)}
-          onMoveCollection={(id, index) => void reorderCollection(id, index)}
-          onMoveStar={(id, index) => void moveStar(id, index).then(workspace.refreshStars, onError)}
-          onNewCollection={actions.newCollection}
-          team={session.team}
-          onOpenWorkspace={() => setWorkspacesOpen(true)}
-          onCollectionMenu={(c, e) => setMenu({ x: e.clientX, y: e.clientY, items: actions.collectionMenu(c) })}
-        />
-      )}
-      <main className="main">
-        <Toolbar
-          crumbs={crumbs}
-          showSidebarToggle={mobile || !settings.sidebar}
-          onToggleSidebar={toggleSidebar}
-          canBack={router.canBack}
-          canForward={router.canForward}
-          onBack={router.back}
-          onForward={router.forward}
-          status={route.name === "doc" ? docStatus : undefined}
-          presence={presence}
-          collaborators={route.name === "doc" ? collaborators : []}
-          documentId={route.name === "doc" ? meta?.doc.id : undefined}
-          starred={meta ? !!actions.isStarred(meta.doc.id) : routeCollection ? !!actions.isCollectionStarred(routeCollection.id) : undefined}
-          onToggleStar={meta ? () => actions.toggleStar(meta.doc.id) : routeCollection ? () => actions.toggleCollectionStar(routeCollection.id) : undefined}
-          docMenu={meta?.doc.collectionId ? actions.docMenu() : undefined}
-          share={
+    <>
+      <AppShell
+        user={{ id: session.user.id, name: session.user.name, email: session.user.email ?? null, avatar: session.user.avatarUrl ?? null }}
+        signOut={doSignOut}
+        version={APP_VERSION}
+        // Notes checks GitHub itself (the desktop app installs updates); the server may be Outline's.
+        updateCheck={false}
+        className={settings.minimiseCursorNames ? "cursor-names-min" : undefined}
+        contentClassName="notes-content"
+        lead={<NavButtons canBack={router.canBack} canForward={router.canForward} onBack={router.back} onForward={router.forward} />}
+        title={<Crumbs crumbs={crumbs} status={route.name === "doc" ? docStatus : undefined} />}
+        actions={
+          <ToolbarActions
+            presence={presence}
+            collaborators={route.name === "doc" ? collaborators : []}
+            documentId={route.name === "doc" ? meta?.doc.id : undefined}
+            starred={meta ? !!actions.isStarred(meta.doc.id) : routeCollection ? !!actions.isCollectionStarred(routeCollection.id) : undefined}
+            onToggleStar={meta ? () => actions.toggleStar(meta.doc.id) : routeCollection ? () => actions.toggleCollectionStar(routeCollection.id) : undefined}
+            docMenu={meta?.doc.collectionId ? actions.docMenu() : undefined}
+            share={
             meta ? (
               <ShareButton
                 key={meta.doc.id}
@@ -833,7 +814,7 @@ function NotesApp({
               />
             ) : undefined
           }
-          publish={
+            publish={
             meta && !meta.doc.publishedAt && meta.canUpdate ? (
               <PublishButton
                 collections={workspace.collections}
@@ -851,13 +832,10 @@ function NotesApp({
               />
             ) : undefined
           }
-          user={session.user}
-          panelVisible={panelVisible}
-          onTogglePanel={togglePanel}
-          split={split}
-          onToggleSplit={() => (split ? router.closePane(router.tab.focus) : router.openSplit())}
-          onOpenSettings={() => setSettingsOpen(true)}
-          notifications={
+            user={session.user}
+            split={split}
+            onToggleSplit={() => (split ? router.closePane(router.tab.focus) : router.openSplit())}
+            notifications={
             <NotificationsButton
               badge={(session.user.preferences?.notificationBadge as BadgeStyle | undefined) ?? "count"}
               collectionName={(id) => workspace.collections.find((c) => c.id === id)?.name}
@@ -866,107 +844,149 @@ function NotesApp({
               onError={onError}
             />
           }
-          onSignOut={doSignOut}
-          focus={focus}
-          onToggleFocus={toggleFocus}
-          focusToc={route.name === "doc" && meta ? focusTocVisible : undefined}
-          onToggleFocusToc={toggleFocusToc}
-        />
-        {tabs.length > 1 && !focus && (
-          <TabBar
-            tabs={tabs}
-            active={router.active}
-            onSelect={router.selectTab}
-            onClose={router.closeTab}
-            onNew={() => router.openTab()}
-            onMove={router.moveTab}
-            onContextMenu={tabMenu}
+            onToggleFocus={toggleFocus}
+          />
+        }
+        sidebar={
+          <NotesSidebar
+            workspace={workspace}
+            meId={session.user.id}
+            route={route}
+            activeDocId={meta?.doc.id}
+            onNavigate={go}
+            onNewDoc={(c, parent) => void newDoc(c, parent)}
+            onContextMenu={openContextMenu}
+            onMove={(id, target) => void moveDoc(id, target)}
+            onMoveCollection={(id, index) => void reorderCollection(id, index)}
+            onMoveStar={(id, index) => void moveStar(id, index).then(workspace.refreshStars, onError)}
+            onNewCollection={actions.newCollection}
+            team={session.team}
+            onOpenWorkspace={() => setWorkspacesOpen(true)}
+            onCollectionMenu={(c, e) => setMenu({ x: e.clientX, y: e.clientY, items: actions.collectionMenu(c) })}
+          />
+        }
+        sidebarTop={
+          <button className="icon-button" title={`${t("newDoc")} (${mod}+N)`} aria-label={t("newDoc")} onClick={() => void newDoc()}>
+            <Compose />
+          </button>
+        }
+        panel={
+          <Panel
+            contentsOnly={focus}
+            tocBeside={tocBeside}
+            meta={route.name === "doc" ? meta : null}
+            headings={headings}
+            presence={presence}
+            viewRef={viewRef}
+            tab={panelTab}
+            onTab={setPanelTab}
+            user={session.user}
+            docTick={docTick}
+            draftComment={draftComment}
+            onDraftDone={() => setDraftComment(null)}
+            activeComment={activeComment}
+            onActivateComment={setActiveComment}
+            onError={onError}
+            onRestored={() => {
+              setReloadKey((n) => n + 1);
+              flash(t("restored"));
+            }}
+            onOpenDoc={(id, newTab) => go({ name: "doc", id }, newTab)}
+          />
+        }
+        // Narrower than this the panel slides over the page, and opens on demand.
+        panelDock="(min-width: 1100px)"
+        // Focus mode: only the page, and the way out (the table of contents on request).
+        focus={
+          focus
+            ? {
+                bar: <FocusBar onToggleFocus={toggleFocus} focusToc={route.name === "doc" && meta ? focusTocVisible : undefined} onToggleFocusToc={toggleFocusToc} />,
+                exit: () => setFocus(false),
+                panel: focusTocVisible,
+                togglePanel: toggleFocusToc,
+              }
+            : undefined
+        }
+        // Esc closes find, a menu or a dialog of the page's first.
+        onEscape={() => !!actions.findOpen || !!document.querySelector("[role='dialog'], [role='menu'], .menu")}
+        subbar={
+          <>
+          {tabs.length > 1 && (
+            <TabBar
+              tabs={tabs}
+              active={router.active}
+              onSelect={router.selectTab}
+              onClose={router.closeTab}
+              onNew={() => router.openTab()}
+              onMove={router.moveTab}
+              onContextMenu={tabMenu}
+            />
+          )}
+          {newRelease && (
+            <div className="banner update-banner" role="status">
+              <span>{installStatus(t, installer.state) ?? t("updateAvailable", { version: newRelease.version })}</span>
+              <span className="banner-actions">
+                {canInstallUpdates && installer.state.status !== "error" ? (
+                  <button className="link-button" disabled={installer.state.status !== "idle"} onClick={() => void installer.install()}>
+                    {t("installUpdate")}
+                  </button>
+                ) : (
+                  <button className="link-button" onClick={() => void openExternal(newRelease.installer ?? newRelease.url)}>
+                    {t("download")}
+                  </button>
+                )}
+                <button className="link-button" onClick={() => void openExternal(newRelease.url)}>
+                  {t("whatsNew")}
+                </button>
+                <button className="link-button" onClick={() => update({ skippedUpdate: newRelease.version })}>
+                  {t("later")}
+                </button>
+              </span>
+            </div>
+          )}
+          </>
+        }
+        searchDialog={(close) => (
+          <SearchDialog
+            workspace={workspace}
+            onPick={(doc: Doc) => {
+              close();
+              go({ name: "doc", id: doc.id });
+            }}
+            onClose={close}
           />
         )}
-        {newRelease && !focus && (
-          <div className="banner update-banner" role="status">
-            <span>{installStatus(t, installer.state) ?? t("updateAvailable", { version: newRelease.version })}</span>
-            <span className="banner-actions">
-              {canInstallUpdates && installer.state.status !== "error" ? (
-                <button className="link-button" disabled={installer.state.status !== "idle"} onClick={() => void installer.install()}>
-                  {t("installUpdate")}
-                </button>
-              ) : (
-                <button className="link-button" onClick={() => void openExternal(newRelease.installer ?? newRelease.url)}>
-                  {t("download")}
-                </button>
-              )}
-              <button className="link-button" onClick={() => void openExternal(newRelease.url)}>
-                {t("whatsNew")}
-              </button>
-              <button className="link-button" onClick={() => update({ skippedUpdate: newRelease.version })}>
-                {t("later")}
-              </button>
-            </span>
+        settings={settingsPages}
+        windowControls={isTauri ? <WindowControls /> : undefined}
+        location={router.tab.id}
+      >
+        <ShellBridge shell={shell} />
+          <div className={`panes${split ? " split" : ""}`} ref={panesRef}>
+            {router.tab.panes.map((pane, i) => (
+              <Fragment key={`${router.tab.id}:${i}`}>
+                {i > 0 && <div className="pane-divider" role="separator" aria-orientation="vertical" onPointerDown={startSplitResize} onDoubleClick={() => update({ splitRatio: 0.5 })} />}
+                <Pane
+                  scrollKey={`${router.tab.id}:${i}:${pane.index}:${routePath(router.paneRoute(pane))}`}
+                  focused={i === router.tab.focus}
+                  split={split}
+                  onFocus={() => router.focusPane(i)}
+                  onClose={() => router.closePane(i)}
+                  style={split ? { flexBasis: `${(i === 0 ? settings.splitRatio : 1 - settings.splitRatio) * 100}%` } : undefined}
+                >
+                  {renderPage(router.paneRoute(pane), i, i === router.tab.focus)}
+                </Pane>
+              </Fragment>
+            ))}
           </div>
-        )}
-        <div className={`panes${split ? " split" : ""}`} ref={panesRef}>
-          {router.tab.panes.map((pane, i) => (
-            <Fragment key={`${router.tab.id}:${i}`}>
-              {i > 0 && <div className="pane-divider" role="separator" aria-orientation="vertical" onPointerDown={startSplitResize} onDoubleClick={() => update({ splitRatio: 0.5 })} />}
-              <Pane
-                scrollKey={`${router.tab.id}:${i}:${pane.index}:${routePath(router.paneRoute(pane))}`}
-                focused={i === router.tab.focus}
-                split={split}
-                onFocus={() => router.focusPane(i)}
-                onClose={() => router.closePane(i)}
-                style={split ? { flexBasis: `${(i === 0 ? settings.splitRatio : 1 - settings.splitRatio) * 100}%` } : undefined}
-              >
-                {renderPage(router.paneRoute(pane), i, i === router.tab.focus)}
-              </Pane>
-            </Fragment>
-          ))}
-        </div>
-      </main>
-      {panelOverlaid && <div className="panel-backdrop" onClick={closePanel} />}
-      {(panelVisible || focusTocVisible) && (
-        <Panel
-          contentsOnly={focus}
-          tocBeside={tocBeside}
-          onClose={panelOverlaid ? closePanel : undefined}
-          meta={route.name === "doc" ? meta : null}
-          headings={headings}
-          presence={presence}
-          viewRef={viewRef}
-          tab={panelTab}
-          onTab={setPanelTab}
-          user={session.user}
-          docTick={docTick}
-          draftComment={draftComment}
-          onDraftDone={() => setDraftComment(null)}
-          activeComment={activeComment}
-          onActivateComment={setActiveComment}
-          onError={onError}
-          onRestored={() => {
-            setReloadKey((n) => n + 1);
-            flash(t("restored"));
-          }}
-          onOpenDoc={(id, newTab) => go({ name: "doc", id }, newTab)}
-        />
-      )}
+      </AppShell>
       {activeComment && <style>{`.doc-content .comment-marker[data-comment-id="${CSS.escape(activeComment)}"] { background: color-mix(in srgb, var(--warning) 35%, transparent); }`}</style>}
-      {searchOpen && (
-        <SearchDialog
-          workspace={workspace}
-          onPick={(doc: Doc) => {
-            setSearchOpen(false);
-            go({ name: "doc", id: doc.id });
-          }}
-          onClose={() => setSearchOpen(false)}
-        />
-      )}
       {workspacesOpen && (
         <WorkspaceDialog
           session={session}
           onClose={() => setWorkspacesOpen(false)}
           onOpenSettings={() => {
             setWorkspacesOpen(false);
-            setSettingsOpen("details");
+            shell.current?.openSettings("details");
           }}
           onAdd={(server) => {
             setWorkspacesOpen(false);
@@ -976,21 +996,6 @@ function NotesApp({
             setWorkspacesOpen(false);
             doSignOut();
           }}
-          onError={onError}
-        />
-      )}
-      {settingsOpen && (
-        <SettingsDialog
-          user={session.user}
-          server={session.server}
-          workspace={workspace}
-          onClose={closeSettings}
-          onSignOut={doSignOut}
-          page={settingsOpen === true ? undefined : settingsOpen}
-          onUserChange={onUserChange}
-          onTeamChange={onTeamChange}
-          onNavigate={go}
-          flash={flash}
           onError={onError}
         />
       )}
@@ -1020,6 +1025,12 @@ function NotesApp({
           )}
         </div>
       )}
-    </div>
+    </>
   );
+}
+
+/** Hands the shell's state and actions to NotesApp's handlers (which sit above the shell). */
+function ShellBridge({ shell }: { shell: RefObject<ShellValue | null> }) {
+  shell.current = useShell();
+  return null;
 }

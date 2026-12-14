@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { NodeSelection, TextSelection, type Command, type EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import type { StringKey, Translate } from "../lib/i18n";
+import type { AnyKey as StringKey, Translate } from "../lib/i18n";
 import { webUrl } from "../lib/api";
 import {
   BLOCK_MENU_EVENT,

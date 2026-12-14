@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { customEmojiList, customEmojiSrc, loadEmojiCatalog, type CatalogEmoji, type EmojiCategory } from "../editor/emoji";
-import type { StringKey } from "../lib/i18n";
+import type { AnyKey as StringKey } from "../lib/i18n";
 import { useSettings } from "../lib/settings";
 
 const RECENT_KEY = "notes.recentEmoji";

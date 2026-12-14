@@ -1,29 +1,23 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { User } from "../lib/api";
 import { GOTO_USER_EVENT, type PresenceUser } from "../editor/collab";
 import type { EditorStatus } from "../editor/Editor";
-import { isTauri, mod } from "../lib/platform";
+import { useShell } from "@paulbayfield/ui";
+import { mod } from "../lib/platform";
 import { useSettings } from "../lib/settings";
 import { MenuList, type MenuEntry } from "./Menu";
 import { Avatar, HoverCard, PresenceCard } from "./Avatar";
 import { userDetails, type Collection } from "../lib/api";
 import { EntityIcon } from "./EntityIcon";
-import { ArrowLeft, ArrowRight, Columns, Eye, EyeOff, ListTree, Maximize, Minimize, More, PanelLeft, PanelRight, Star, WinMaximize, WinMinimize, X } from "./icons";
+import { ArrowLeft, ArrowRight, Columns, Eye, EyeOff, ListTree, Maximize, Minimize, More, Star, WinMaximize, WinMinimize, X } from "./icons";
 
 export interface Crumb {
   label: string;
   onClick?: () => void;
 }
 
-interface Props {
-  crumbs: Crumb[];
-  showSidebarToggle: boolean;
-  onToggleSidebar: () => void;
-  canBack: boolean;
-  canForward: boolean;
-  onBack: () => void;
-  onForward: () => void;
-  status?: EditorStatus;
+/** The page's buttons in the shared toolbar (@paulbayfield/ui), between the title and the account menu. */
+interface ActionsProps {
   presence: PresenceUser[];
   /** People who have edited the open page; shown faded unless they're here now. */
   collaborators?: User[];
@@ -37,21 +31,12 @@ interface Props {
   publish?: ReactNode;
   share?: ReactNode;
   user: User;
-  panelVisible: boolean;
-  onTogglePanel: () => void;
   /** Split view: two pages side by side. */
   split: boolean;
   onToggleSplit: () => void;
-  onOpenSettings: () => void;
-  onSignOut: () => void;
   /** The notifications bell. */
   notifications?: ReactNode;
-  /** Focus mode: everything but the page is hidden. */
-  focus: boolean;
   onToggleFocus: () => void;
-  /** Focus mode: whether the table of contents is shown; undefined when there's none (not a page). */
-  focusToc?: boolean;
-  onToggleFocusToc: () => void;
 }
 
 /** Below this header width the less used buttons (focus, star, split) move into the "…" menu. */
@@ -59,66 +44,33 @@ const COMPACT = 720;
 /** Below this one only the page's own name, the menu and the essentials are left. */
 const NARROW = 500;
 
-export function Toolbar(p: Props) {
+/** How much room the toolbar has (the sidebar and a docked panel take their share of the window). */
+function useToolbarRoom() {
+  const { toolbarWidth: width } = useShell();
+  return { compact: width > 0 && width < COMPACT, narrow: width > 0 && width < NARROW };
+}
+
+/** Before the title: back and forward, as in a browser. */
+export function NavButtons(p: { canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void }) {
   const { t } = useSettings();
-  // The header's own width, not the window's: the sidebar and the docked panel take their share.
-  const ref = useRef<HTMLElement>(null);
-  const width = useWidth(ref);
-  const compact = width > 0 && width < COMPACT;
-  const narrow = width > 0 && width < NARROW;
-  const focusButton = (
-    <button
-      className={`icon-button focus-toggle${p.focus ? " active" : ""}`}
-      title={`${t(p.focus ? "exitFocusMode" : "focusMode")} (${mod}+Shift+F)`}
-      aria-pressed={p.focus}
-      onClick={p.onToggleFocus}
-    >
-      {p.focus ? <Minimize /> : <Maximize />}
-    </button>
-  );
-  // In focus mode the header keeps only the way out (and the window buttons in the desktop app).
-  if (p.focus)
-    return (
-      <header ref={ref} className="toolbar focus" data-tauri-drag-region>
-        <div className="toolbar-spacer" data-tauri-drag-region />
-        {focusButton}
-        {p.focusToc !== undefined && (
-          <button
-            className={`icon-button focus-toggle${p.focusToc ? " active" : ""}`}
-            title={`${t("contents")} (.)`}
-            aria-pressed={p.focusToc}
-            onClick={p.onToggleFocusToc}
-          >
-            <ListTree />
-          </button>
-        )}
-        {isTauri && !p.focusToc && <WindowControls />}
-      </header>
-    );
-  const crumbs = narrow ? p.crumbs.slice(-1) : compact ? p.crumbs.slice(-2) : p.crumbs;
-  const overflow: MenuEntry[] = compact
-    ? [
-        ...(p.onToggleStar ? [{ label: t(p.starred ? "unstar" : "star"), icon: <Star size={15} filled={p.starred} />, onClick: p.onToggleStar }] : []),
-        { label: t("focusMode"), icon: <Maximize size={15} />, kbd: `${mod}+Shift+F`, onClick: p.onToggleFocus },
-        { label: t("splitView"), icon: <Columns size={15} />, checked: p.split, onClick: p.onToggleSplit },
-      ]
-    : [];
-  const menu = [...overflow, ...(overflow.length && p.docMenu?.length ? [{ kind: "separator" } as const] : []), ...(p.docMenu ?? [])];
   return (
-    <header ref={ref} className={`toolbar${compact ? " compact" : ""}${narrow ? " narrow" : ""}`} data-tauri-drag-region>
-      {p.showSidebarToggle && (
-        <button className="icon-button" title={`${t("toggleSidebar")} (${mod}+B)`} onClick={p.onToggleSidebar}>
-          <PanelLeft />
-        </button>
-      )}
-      <div className="button-group nav-buttons">
-        <button className="icon-button" disabled={!p.canBack} title={`${t("back")} (Alt+←)`} onClick={p.onBack}>
-          <ArrowLeft />
-        </button>
-        <button className="icon-button" disabled={!p.canForward} title={`${t("forward")} (Alt+→)`} onClick={p.onForward}>
-          <ArrowRight />
-        </button>
-      </div>
+    <div className="button-group nav-buttons">
+      <button className="icon-button" disabled={!p.canBack} title={`${t("back")} (Alt+←)`} onClick={p.onBack}>
+        <ArrowLeft />
+      </button>
+      <button className="icon-button" disabled={!p.canForward} title={`${t("forward")} (Alt+→)`} onClick={p.onForward}>
+        <ArrowRight />
+      </button>
+    </div>
+  );
+}
+
+/** The title: where the page is (fewer levels when there's little room), and whether it's saved. */
+export function Crumbs({ crumbs: all, status }: { crumbs: Crumb[]; status?: EditorStatus }) {
+  const { compact, narrow } = useToolbarRoom();
+  const crumbs = narrow ? all.slice(-1) : compact ? all.slice(-2) : all;
+  return (
+    <>
       <nav className="crumbs" data-tauri-drag-region>
         {crumbs.map((c, i) => (
           <span key={i} className="crumb" data-tauri-drag-region={c.onClick ? undefined : true}>
@@ -135,10 +87,50 @@ export function Toolbar(p: Props) {
           </span>
         ))}
       </nav>
-      <StatusDot status={p.status} />
-      <div className="toolbar-spacer" data-tauri-drag-region />
+      <StatusDot status={status} />
+    </>
+  );
+}
+
+function FocusButton({ focus, onToggle }: { focus: boolean; onToggle: () => void }) {
+  const { t } = useSettings();
+  return (
+    <button className={`icon-button focus-toggle${focus ? " active" : ""}`} title={`${t(focus ? "exitFocusMode" : "focusMode")} (${mod}+Shift+F)`} aria-pressed={focus} onClick={onToggle}>
+      {focus ? <Minimize /> : <Maximize />}
+    </button>
+  );
+}
+
+/** Focus mode's toolbar: only the way out, and the table of contents when on a page. */
+export function FocusBar(p: { onToggleFocus: () => void; focusToc?: boolean; onToggleFocusToc: () => void }) {
+  const { t } = useSettings();
+  return (
+    <>
+      <FocusButton focus onToggle={p.onToggleFocus} />
+      {p.focusToc !== undefined && (
+        <button className={`icon-button focus-toggle${p.focusToc ? " active" : ""}`} title={`${t("contents")} (.)`} aria-pressed={p.focusToc} onClick={p.onToggleFocusToc}>
+          <ListTree />
+        </button>
+      )}
+    </>
+  );
+}
+
+export function ToolbarActions(p: ActionsProps) {
+  const { t } = useSettings();
+  const { compact, narrow } = useToolbarRoom();
+  const overflow: MenuEntry[] = compact
+    ? [
+        ...(p.onToggleStar ? [{ label: t(p.starred ? "unstar" : "star"), icon: <Star size={15} filled={p.starred} />, onClick: p.onToggleStar }] : []),
+        { label: t("focusMode"), icon: <Maximize size={15} />, kbd: `${mod}+Shift+F`, onClick: p.onToggleFocus },
+        { label: t("splitView"), icon: <Columns size={15} />, checked: p.split, onClick: p.onToggleSplit },
+      ]
+    : [];
+  const menu = [...overflow, ...(overflow.length && p.docMenu?.length ? [{ kind: "separator" } as const] : []), ...(p.docMenu ?? [])];
+  return (
+    <>
       {!narrow && <Presence users={p.presence} collaborators={p.collaborators ?? []} me={p.user} documentId={p.documentId} max={compact ? 3 : MAX_FACES} />}
-      {!compact && focusButton}
+      {!compact && <FocusButton focus={false} onToggle={p.onToggleFocus} />}
       {!compact && p.onToggleStar && (
         <button className={`icon-button${p.starred ? " active starred" : ""}`} title={t(p.starred ? "unstar" : "star")} onClick={p.onToggleStar}>
           <Star filled={p.starred} />
@@ -153,18 +145,7 @@ export function Toolbar(p: Props) {
           <Columns />
         </button>
       )}
-      {/* The profile last, right before the side panel toggle (as in every bayfield.dev app). */}
-      <AccountMenu user={p.user} onOpenSettings={p.onOpenSettings} onSignOut={p.onSignOut} />
-      <button
-        className={`icon-button panel-toggle${p.panelVisible ? " active" : ""}`}
-        title={`${t("togglePanel")} (.)`}
-        aria-pressed={p.panelVisible}
-        onClick={p.onTogglePanel}
-      >
-        <PanelRight />
-      </button>
-      {isTauri && !p.panelVisible && <WindowControls />}
-    </header>
+    </>
   );
 }
 
@@ -271,17 +252,6 @@ function CursorNamesToggle() {
 }
 
 /** An element's width, kept up to date as it resizes (0 until it's measured). */
-function useWidth(ref: RefObject<HTMLElement | null>) {
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-  return width;
-}
 
 export function useDismiss(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
@@ -356,32 +326,6 @@ export function DropdownMenu({ items, title }: { items: MenuEntry[]; title: stri
   );
 }
 
-function AccountMenu(p: { user: User; onOpenSettings: () => void; onSignOut: () => void }) {
-  const { t } = useSettings();
-  const [open, setOpen] = useState(false);
-  const ref = useDismiss(open, () => setOpen(false));
-  return (
-    <div className="menu-anchor" ref={ref}>
-      <button className="avatar" title={p.user.name} onClick={() => setOpen(!open)}>
-        <Avatar user={p.user} size={26} />
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          <div className="menu-label">{p.user.email ?? p.user.name}</div>
-          <button
-            onClick={() => {
-              setOpen(false);
-              p.onOpenSettings();
-            }}
-          >
-            {t("settings")} <kbd>{mod}+,</kbd>
-          </button>
-          <button onClick={p.onSignOut}>{t("signOut")}</button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function WindowControls() {
   const { t } = useSettings();

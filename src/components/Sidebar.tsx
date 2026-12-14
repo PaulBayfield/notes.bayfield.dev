@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from "react";
+import { useState, type CSSProperties, type DragEvent, type MouseEvent } from "react";
 import fractionalIndex from "fractional-index";
 import type { Collection, Doc, NavNode, Star as StarRecord, Team } from "../lib/api";
 import type { Route } from "../lib/router";
@@ -6,8 +6,7 @@ import { useSettings } from "../lib/settings";
 import type { Workspace } from "../lib/workspace";
 import { Avatar } from "./Avatar";
 import { EntityIcon } from "./EntityIcon";
-import { mod } from "../lib/platform";
-import { Archive, ChevronRight, Compose, FileText, Home, PanelLeft, Pencil, Plus, Search, Star, Trash } from "./icons";
+import { Archive, ChevronRight, FileText, Home, Pencil, Plus, Star, Trash } from "./icons";
 
 export interface DocTarget {
   id: string;
@@ -46,8 +45,6 @@ interface Props {
   /** `newTab`: Ctrl+click or a middle click, which open the page in a new tab. */
   onNavigate: (route: Route, newTab?: boolean) => void;
   onNewDoc: (collectionId?: string, parentDocumentId?: string) => void;
-  onSearch: () => void;
-  onClose: () => void;
   onContextMenu: (target: DocTarget, e: MouseEvent) => void;
   onMove: (id: string, target: DropTarget) => void;
   onMoveCollection: (id: string, index: string) => void;
@@ -78,9 +75,6 @@ type StarredItem = { kind: "doc"; star: StarRecord; doc: Doc } | { kind: "collec
 /** Prefix for the open/closed state of trees under Starred, kept apart from the collections'. */
 const STAR_FOLD = "star:";
 
-const SIDEBAR_MIN = 180;
-const SIDEBAR_MAX = 480;
-const SIDEBAR_DEFAULT = 248;
 
 /** Top quarter: before, bottom quarter: after, middle: inside. */
 function zoneOf(e: DragEvent): "before" | "after" | "inside" {
@@ -89,7 +83,8 @@ function zoneOf(e: DragEvent): "before" | "after" | "inside" {
   return y < 0.25 ? "before" : y > 0.75 ? "after" : "inside";
 }
 
-export function Sidebar(p: Props) {
+/** Notes' rows in the shared sidebar: the workspace, Home, then the shared, starred and collection trees. */
+export function NotesSidebar(p: Props) {
   const { t, settings, update } = useSettings();
   const { workspace } = p;
   const folded = new Set(settings.folded);
@@ -166,60 +161,8 @@ export function Sidebar(p: Props) {
 
   const shared = workspace.shared.filter((d) => d.createdBy?.id !== p.meId);
 
-  // Dragging the right edge resizes; the width is saved once the drag ends.
-  const [dragWidth, setDragWidth] = useState<number | null>(null);
-  const width = dragWidth ?? settings.sidebarWidth ?? SIDEBAR_DEFAULT;
-  const startResize = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const handle = e.currentTarget;
-    handle.setPointerCapture(e.pointerId);
-    const startX = e.clientX;
-    const startWidth = width;
-    let next = startWidth;
-    const move = (ev: globalThis.PointerEvent) => {
-      next = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startWidth + ev.clientX - startX));
-      setDragWidth(next);
-    };
-    const end = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", end);
-      handle.removeEventListener("pointercancel", end);
-      document.body.classList.remove("resizing");
-      update({ sidebarWidth: next });
-      setDragWidth(null);
-    };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", end);
-    handle.addEventListener("pointercancel", end);
-    document.body.classList.add("resizing");
-  };
-
   return (
-    <aside className="sidebar" style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
-      <div
-        className="sidebar-resizer"
-        role="separator"
-        aria-orientation="vertical"
-        aria-valuenow={width}
-        aria-valuemin={SIDEBAR_MIN}
-        aria-valuemax={SIDEBAR_MAX}
-        title={t("resizeSidebar")}
-        onPointerDown={startResize}
-        onDoubleClick={() => update({ sidebarWidth: SIDEBAR_DEFAULT })}
-      />
-      <div className="sidebar-top" data-tauri-drag-region>
-        <button className="icon-button" title={`${t("toggleSidebar")} (${mod}+B)`} onClick={p.onClose}>
-          <PanelLeft />
-        </button>
-        <div className="toolbar-spacer" data-tauri-drag-region />
-        <button className="icon-button" title={`${t("search")} (${mod}+K)`} onClick={p.onSearch}>
-          <Search />
-        </button>
-        <button className="icon-button" title={`${t("newDoc")} (${mod}+N)`} onClick={() => p.onNewDoc()}>
-          <Compose />
-        </button>
-      </div>
+    <>
       <nav className="sidebar-nav">
         <button className="sidebar-row workspace-row" title={p.team.name} onClick={p.onOpenWorkspace}>
           <Avatar user={{ name: p.team.name, color: "var(--primary)", avatarUrl: p.team.avatarUrl }} size={22} className="square" />
@@ -394,7 +337,7 @@ export function Sidebar(p: Props) {
           </button>
         ))}
       </nav>
-    </aside>
+    </>
   );
 }
 

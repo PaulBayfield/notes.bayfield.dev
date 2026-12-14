@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { downloadExport, exportCollection, exportWorkspace, fileOperationInfo, type Collection, type ExportFormat, type FileOperation } from "../lib/api";
-import type { StringKey } from "../lib/i18n";
+import type { AnyKey as StringKey } from "../lib/i18n";
 import { useSettings } from "../lib/settings";
 import { Dialog } from "./Dialogs";
 

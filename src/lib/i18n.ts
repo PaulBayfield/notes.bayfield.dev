@@ -1,3 +1,6 @@
+import type { Translate as SharedTranslate, UiStringKey } from "@paulbayfield/ui";
+import type { useSettings } from "./settings";
+
 const en = {
   // Sign-in
   appName: "Notes",
@@ -5,7 +8,6 @@ const en = {
   serverLabel: "Server",
   continue: "Continue",
   connecting: "Connecting…",
-  signInWith: "Continue with {name}",
   waitingBrowser: "Finish signing in in your browser…",
   waitingWindow: "Finish signing in in the window that opened…",
   useBrowser: "Sign in with my browser instead",
@@ -14,20 +16,16 @@ const en = {
   webSignedOut: "You're not signed in to Outline.",
   webSignIn: "Sign in to Outline",
   reload: "Reload",
-  cancel: "Cancel",
-  retry: "Retry",
   dismiss: "Dismiss",
 
   // Navigation
   home: "Home",
-  search: "Search",
   newDoc: "New document",
   newDocIn: "New document in {name}",
   newChild: "Add a nested document",
   starred: "Starred",
   collections: "Collections",
   drafts: "Drafts",
-  toggleSidebar: "Toggle sidebar",
   resizeSidebar: "Drag to resize, double-click to reset",
   togglePanel: "Contents & details",
   back: "Back",
@@ -35,18 +33,11 @@ const en = {
   star: "Star",
   unstar: "Remove star",
   more: "More",
-  settings: "Settings",
-  sessionDuration: "Stay signed in on this device",
-  sessionDurationHint: "How long without activity before signing in again, up to {days} days after signing in. Pick a short duration on a shared computer.",
-  sessionDay: "{count} day",
-  sessionDays: "{count} days",
   signOutEverywhere: "Sign out everywhere",
   userSignedOut: "{name} was signed out of every device",
   ev_users_sign_out: "signed someone out of every device",
-  signOut: "Sign out",
   minimize: "Minimize",
   maximize: "Maximize",
-  close: "Close",
 
   // Document
   untitled: "Untitled",
@@ -87,7 +78,6 @@ const en = {
   duplicate: "Duplicate",
   archive: "Archive",
   archived: "Document archived",
-  delete: "Delete",
   deleted: "Document deleted",
   undo: "Undo",
   uploading: "Uploading…",
@@ -106,7 +96,6 @@ const en = {
   searchPlaceholder: "Search documents…",
   searchTitles: "Documents",
   searchContent: "Mentions in documents",
-  noResults: "No results",
   searching: "Searching…",
 
   // Editor blocks & formatting
@@ -216,8 +205,6 @@ const en = {
   accessEdit: "Everyone can edit",
   accessView: "Everyone can view",
   accessPrivate: "Private (invited people only)",
-  save: "Save",
-  create: "Create",
   moveTitle: "Move “{title}”",
   move: "Move",
   moved: "Document moved",
@@ -291,7 +278,6 @@ const en = {
   exportReady: "Your export is ready",
   exportFailed: "Failed",
   exportExpired: "Expired",
-  download: "Download",
   installUpdate: "Install and restart",
   newTab: "New tab",
   openInNewTab: "Open in new tab",
@@ -316,28 +302,19 @@ const en = {
   noExports: "No exports yet.",
   deleteExport: "Delete export",
   deleteExportMessage: "Delete the export of “{name}”? The file can't be downloaded afterwards.",
-  about: "About",
   aboutDesktop: "Desktop app for Notes and Outline workspaces.",
   aboutWeb: "Web app for Notes and Outline workspaces.",
   versionLabel: "Version {version}",
-  updates: "Updates",
-  checkingUpdates: "Checking for updates…",
-  upToDate: "You're on the latest version.",
-  updateCheckFailed: "Couldn't check for updates.",
-  checkForUpdates: "Check for updates",
   updateAvailable: "Notes {version} is available.",
-  whatsNew: "What's new",
   later: "Later",
   releaseNotes: "All versions",
   exported: "Exported",
-  copy: "Copy",
   cut: "Cut",
   paste: "Paste",
   pastePlain: "Paste as plain text",
   selectAll: "Select all",
   copyMarkdown: "Copy as Markdown",
   copyText: "Copy as plain text",
-  copied: "Copied",
   searchInDocument: "Search in document",
   present: "Present",
   headingNumbering: "Heading numbering",
@@ -416,29 +393,13 @@ const en = {
   launchAtStartup: "Launch at Windows startup",
   startMinimized: "Start minimized in the tray",
   closeToTray: "Keep running in the tray",
-  prefsTitle: "Shared with my other apps",
-  prefsLabel: "Theme and language",
   prefsHint: "Follow the theme and language you choose in any bayfield.dev app, here and on your other devices.",
-  prefsConnected: "Synced with prefs.bayfield.dev as {email}.",
-  prefsApprove: "Approve it in the browser that just opened, then come back here.",
-  prefsOffline: "prefs.bayfield.dev can't be reached right now: changes will be sent later.",
-  prefsConnect: "Connect",
-  prefsDisconnect: "Disconnect",
   closeToTrayHint: "Closing the window hides it; quit from the tray icon",
   trayOpen: "Open Notes",
   trayQuit: "Quit",
   trayRecent: "Recently viewed",
   // Settings
-  appearance: "Appearance",
-  themeSystem: "System",
-  themeLight: "Light",
-  themeDark: "Dark",
-  themeRosepine: "Rosé Pine",
-  themeRosepineDawn: "Rosé Pine Dawn",
-  manageThemes: "Create and edit themes",
-  manageThemesHint: "Your own themes are made on prefs.bayfield.dev and show up in every app.",
   language: "Language",
-  automatic: "Automatic",
   editorSection: "Editor",
   font: "Font",
   fontSans: "Sans serif",
@@ -460,9 +421,7 @@ const en = {
   account: "Account",
   signedInAs: "Signed in as {name}",
   shortcuts: "Keyboard shortcuts",
-  scSearch: "Search",
   scNewDoc: "New document",
-  scSidebar: "Toggle sidebar",
   scPanel: "Contents & details",
   scFocus: "Focus mode",
   scBackForward: "Back / forward",
@@ -481,16 +440,11 @@ const en = {
   scOpenLink: "Open a link",
 
   // Settings pages
-  profile: "Profile",
-  preferences: "Preferences",
   notifications: "Notifications",
-  security: "Security",
-  users: "Users",
   groups: "Groups",
   templates: "Templates",
   emojis: "Emojis",
   sharedLinks: "Shared links",
-  saved: "Saved",
   saving: "Saving…",
   loadMore: "Load more",
   profileHint: "Manage how you appear to other members of the workspace.",
@@ -499,7 +453,6 @@ const en = {
   choosePhoto: "Upload…",
   removePhoto: "Remove",
   photoUpdated: "Profile picture updated",
-  nameLabel: "Name",
   nameHint: "Your real name or a nickname — however you'd like people to refer to you.",
   emailLabel: "Email address",
   profileSaved: "Profile saved",
@@ -924,7 +877,6 @@ const en = {
 };
 
 export type StringKey = keyof typeof en;
-export type Lang = "en" | "fr";
 
 const fr: Record<StringKey, string> = {
   appName: "Notes",
@@ -932,7 +884,6 @@ const fr: Record<StringKey, string> = {
   serverLabel: "Serveur",
   continue: "Continuer",
   connecting: "Connexion…",
-  signInWith: "Continuer avec {name}",
   waitingBrowser: "Termine la connexion dans ton navigateur…",
   waitingWindow: "Termine la connexion dans la fenêtre qui s'est ouverte…",
   useBrowser: "Me connecter avec mon navigateur",
@@ -941,19 +892,15 @@ const fr: Record<StringKey, string> = {
   webSignedOut: "Tu n'es pas connecté à Outline.",
   webSignIn: "Se connecter à Outline",
   reload: "Recharger",
-  cancel: "Annuler",
-  retry: "Réessayer",
   dismiss: "Fermer",
 
   home: "Accueil",
-  search: "Rechercher",
   newDoc: "Nouveau document",
   newDocIn: "Nouveau document dans {name}",
   newChild: "Ajouter un sous-document",
   starred: "Favoris",
   collections: "Collections",
   drafts: "Brouillons",
-  toggleSidebar: "Afficher/masquer la barre latérale",
   resizeSidebar: "Glisser pour redimensionner, double-clic pour réinitialiser",
   togglePanel: "Sommaire et détails",
   back: "Précédent",
@@ -961,18 +908,11 @@ const fr: Record<StringKey, string> = {
   star: "Ajouter aux favoris",
   unstar: "Retirer des favoris",
   more: "Plus",
-  settings: "Paramètres",
-  sessionDuration: "Rester connecté sur cet appareil",
-  sessionDurationHint: "Durée sans activité avant de devoir se reconnecter, dans la limite de {days} jours après la connexion. Choisissez une durée courte sur un ordinateur partagé.",
-  sessionDay: "{count} jour",
-  sessionDays: "{count} jours",
   signOutEverywhere: "Déconnecter partout",
   userSignedOut: "{name} a été déconnecté de tous ses appareils",
   ev_users_sign_out: "a déconnecté quelqu'un de tous ses appareils",
-  signOut: "Se déconnecter",
   minimize: "Réduire",
   maximize: "Agrandir",
-  close: "Fermer",
 
   untitled: "Sans titre",
   titlePlaceholder: "Sans titre",
@@ -1012,7 +952,6 @@ const fr: Record<StringKey, string> = {
   duplicate: "Dupliquer",
   archive: "Archiver",
   archived: "Document archivé",
-  delete: "Supprimer",
   deleted: "Document supprimé",
   undo: "Annuler",
   uploading: "Envoi…",
@@ -1029,7 +968,6 @@ const fr: Record<StringKey, string> = {
   searchPlaceholder: "Rechercher des documents…",
   searchTitles: "Documents",
   searchContent: "Dans le contenu",
-  noResults: "Aucun résultat",
   searching: "Recherche…",
 
   blockText: "Texte",
@@ -1138,8 +1076,6 @@ const fr: Record<StringKey, string> = {
   accessEdit: "Tout le monde peut modifier",
   accessView: "Tout le monde peut lire",
   accessPrivate: "Privée (sur invitation)",
-  save: "Enregistrer",
-  create: "Créer",
   moveTitle: "Déplacer « {title} »",
   move: "Déplacer",
   moved: "Document déplacé",
@@ -1213,7 +1149,6 @@ const fr: Record<StringKey, string> = {
   exportReady: "Votre export est prêt",
   exportFailed: "Échec",
   exportExpired: "Expiré",
-  download: "Télécharger",
   installUpdate: "Installer et redémarrer",
   newTab: "Nouvel onglet",
   openInNewTab: "Ouvrir dans un nouvel onglet",
@@ -1238,28 +1173,19 @@ const fr: Record<StringKey, string> = {
   noExports: "Aucun export pour l'instant.",
   deleteExport: "Supprimer l'export",
   deleteExportMessage: "Supprimer l'export de « {name} » ? Le fichier ne pourra plus être téléchargé.",
-  about: "À propos",
   aboutDesktop: "Application de bureau pour les espaces Notes et Outline.",
   aboutWeb: "Application web pour les espaces Notes et Outline.",
   versionLabel: "Version {version}",
-  updates: "Mises à jour",
-  checkingUpdates: "Recherche de mises à jour…",
-  upToDate: "Vous avez la dernière version.",
-  updateCheckFailed: "Impossible de vérifier les mises à jour.",
-  checkForUpdates: "Rechercher des mises à jour",
   updateAvailable: "Notes {version} est disponible.",
-  whatsNew: "Nouveautés",
   later: "Plus tard",
   releaseNotes: "Toutes les versions",
   exported: "Exporté",
-  copy: "Copier",
   cut: "Couper",
   paste: "Coller",
   pastePlain: "Coller en texte brut",
   selectAll: "Tout sélectionner",
   copyMarkdown: "Copier en Markdown",
   copyText: "Copier en texte brut",
-  copied: "Copié",
   searchInDocument: "Rechercher dans le document",
   present: "Présenter",
   headingNumbering: "Numérotation des titres",
@@ -1338,28 +1264,12 @@ const fr: Record<StringKey, string> = {
   launchAtStartup: "Lancer au démarrage de Windows",
   startMinimized: "Démarrer réduit dans la barre des tâches",
   closeToTray: "Rester ouvert dans la zone de notification",
-  prefsTitle: "Partagé avec mes autres applications",
-  prefsLabel: "Thème et langue",
   prefsHint: "Suivre le thème et la langue choisis dans n'importe quelle application bayfield.dev, ici et sur vos autres appareils.",
-  prefsConnected: "Synchronisé avec prefs.bayfield.dev en tant que {email}.",
-  prefsApprove: "Validez dans le navigateur qui vient de s'ouvrir, puis revenez ici.",
-  prefsOffline: "prefs.bayfield.dev est injoignable pour l'instant : les changements seront envoyés plus tard.",
-  prefsConnect: "Connecter",
-  prefsDisconnect: "Déconnecter",
   closeToTrayHint: "Fermer la fenêtre la masque ; quitter depuis l'icône",
   trayOpen: "Ouvrir Notes",
   trayQuit: "Quitter",
   trayRecent: "Consultés récemment",
-  appearance: "Apparence",
-  themeSystem: "Système",
-  themeLight: "Clair",
-  themeDark: "Sombre",
-  themeRosepine: "Rosé Pine",
-  themeRosepineDawn: "Rosé Pine Dawn",
-  manageThemes: "Créer et modifier des thèmes",
-  manageThemesHint: "Vos propres thèmes se créent sur prefs.bayfield.dev et apparaissent dans toutes les applications.",
   language: "Langue",
-  automatic: "Automatique",
   editorSection: "Éditeur",
   font: "Police",
   fontSans: "Sans empattement",
@@ -1381,9 +1291,7 @@ const fr: Record<StringKey, string> = {
   account: "Compte",
   signedInAs: "Connecté en tant que {name}",
   shortcuts: "Raccourcis clavier",
-  scSearch: "Rechercher",
   scNewDoc: "Nouveau document",
-  scSidebar: "Barre latérale",
   scPanel: "Sommaire et détails",
   scFocus: "Mode concentration",
   scBackForward: "Précédent / suivant",
@@ -1402,16 +1310,11 @@ const fr: Record<StringKey, string> = {
   scOpenLink: "Ouvrir un lien",
 
   // Settings pages
-  profile: "Profil",
-  preferences: "Préférences",
   notifications: "Notifications",
-  security: "Sécurité",
-  users: "Utilisateurs",
   groups: "Groupes",
   templates: "Modèles",
   emojis: "Emojis",
   sharedLinks: "Liens partagés",
-  saved: "Enregistré",
   saving: "Enregistrement…",
   loadMore: "Afficher plus",
   profileHint: "Choisis comment les autres membres de l'espace te voient.",
@@ -1420,7 +1323,6 @@ const fr: Record<StringKey, string> = {
   choosePhoto: "Importer…",
   removePhoto: "Retirer",
   photoUpdated: "Photo de profil mise à jour",
-  nameLabel: "Nom",
   nameHint: "Ton vrai nom ou un pseudo, comme tu préfères qu'on t'appelle.",
   emailLabel: "Adresse e-mail",
   profileSaved: "Profil enregistré",
@@ -1844,58 +1746,10 @@ const fr: Record<StringKey, string> = {
   eventGroup: "Groupe",
 };
 
-const strings: Record<Lang, Record<StringKey, string>> = { en, fr };
+export type { Lang } from "@paulbayfield/ui";
+/** A string of Notes' or a shared one. */
+export type AnyKey = StringKey | UiStringKey;
+export type Translate = SharedTranslate<AnyKey>;
+export type Formats = ReturnType<typeof useSettings>["f"];
 
-export type Translate = (key: StringKey, vars?: Record<string, string | number>) => string;
-
-export function resolveLang(setting: "auto" | Lang): Lang {
-  if (setting !== "auto") return setting;
-  return navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en";
-}
-
-export function makeT(lang: Lang): Translate {
-  return (key, vars) => {
-    let s = strings[lang][key] ?? en[key];
-    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
-    return s;
-  };
-}
-
-export interface Formats {
-  /** "3 minutes ago", "yesterday"… */
-  relative: (iso: string | Date) => string;
-  /** "12 March 2026 at 14:05" */
-  dateTime: (iso: string | Date) => string;
-  /** "12 March 2026" */
-  date: (iso: string | Date) => string;
-}
-
-export function makeFormats(lang: Lang): Formats {
-  const locale = lang === "fr" ? "fr-FR" : "en-GB";
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  const dtf = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
-  const df = new Intl.DateTimeFormat(locale, { dateStyle: "long" });
-  const steps: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["second", 60],
-    ["minute", 60],
-    ["hour", 24],
-    ["day", 7],
-    ["week", 4.35],
-    ["month", 12],
-    ["year", Infinity],
-  ];
-  return {
-    relative: (iso) => {
-      let delta = (new Date(iso).getTime() - Date.now()) / 1000;
-      if (Math.abs(delta) < 45) return rtf.format(0, "second");
-      for (const [unit, size] of steps) {
-        // Months and years round down: 1 year and 8 months is "last year", not "2 years ago".
-        if (Math.abs(delta) < size) return rtf.format(unit === "month" || unit === "year" ? Math.trunc(delta) : Math.round(delta), unit);
-        delta /= size;
-      }
-      return dtf.format(new Date(iso));
-    },
-    dateTime: (iso) => dtf.format(new Date(iso)),
-    date: (iso) => df.format(new Date(iso)),
-  };
-}
+export const strings = { en, fr };

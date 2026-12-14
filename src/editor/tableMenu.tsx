@@ -20,7 +20,7 @@ import {
   toggleHeaderColumn,
   toggleHeaderRow,
 } from "prosemirror-tables";
-import type { StringKey, Translate } from "../lib/i18n";
+import type { AnyKey as StringKey, Translate } from "../lib/i18n";
 import { columnAlignment, distributeColumns, isFullWidth, setColumnAlignment, sortByColumn, toggleFullWidth } from "./tables";
 
 const PATHS = {

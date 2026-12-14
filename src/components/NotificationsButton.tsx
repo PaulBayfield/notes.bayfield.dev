@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { listNotifications, markAllNotificationsRead, markNotificationRead, type AppNotification } from "../lib/api";
-import type { StringKey } from "../lib/i18n";
+import type { AnyKey as StringKey } from "../lib/i18n";
 import { onRealtime } from "../lib/realtime";
 import type { Route } from "../lib/router";
 import { useSettings } from "../lib/settings";

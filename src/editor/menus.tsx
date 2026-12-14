@@ -10,7 +10,7 @@ import { EmojiGrid } from "../components/EmojiPicker";
 import { EntityIcon } from "../components/EntityIcon";
 import { CalendarIcon, Users as UsersIcon } from "../components/icons";
 import { dateLabel, dateLong, datesFor } from "./dates";
-import type { StringKey, Translate } from "../lib/i18n";
+import type { AnyKey as StringKey, Translate } from "../lib/i18n";
 import { blocks, findParent, insertBlock, isBlockActive, isMarkActive, toggleHeading, toggleList, toggleWrap } from "./commands";
 import { customEmojiSrc, searchCustomEmoji, searchEmoji } from "./emoji";
 import { schema } from "./schema";

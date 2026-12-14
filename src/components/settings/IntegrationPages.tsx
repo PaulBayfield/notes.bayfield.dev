@@ -21,7 +21,7 @@ import {
 } from "../../lib/integrations";
 import { updateTeam } from "../../lib/api";
 import { useSettings } from "../../lib/settings";
-import type { StringKey } from "../../lib/i18n";
+import type { AnyKey as StringKey } from "../../lib/i18n";
 import { Avatar } from "../Avatar";
 import { ConfirmDialog, Dialog } from "../Dialogs";
 import { Check, Copy, Pencil, Plus, Repeat, Trash } from "../icons";

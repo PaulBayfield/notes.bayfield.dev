@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { listMembers, updateTeam, type Member } from "../../lib/api";
 import { listEvents, type EventChange, type EventFilters, type WorkspaceEvent } from "../../lib/integrations";
-import type { StringKey, Translate } from "../../lib/i18n";
+import type { AnyKey as StringKey, Translate } from "../../lib/i18n";
 import { saveTextFile } from "../../lib/platform";
 import { useSettings } from "../../lib/settings";
 import { Avatar } from "../Avatar";
