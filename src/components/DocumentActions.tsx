@@ -527,7 +527,7 @@ export function useDocumentActions(p: Params) {
           me={p.me}
           canInvite={meta.canInvite}
           canShare={meta.canShare}
-          canAllowGuests={meta.canAllowGuests}
+          canEdit={meta.canUpdate}
           onError={onError}
           flash={flash}
         />

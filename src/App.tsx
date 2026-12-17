@@ -812,7 +812,7 @@ function NotesApp({
                 me={session.user}
                 canInvite={meta.canInvite}
                 canShare={meta.canShare}
-                canAllowGuests={meta.canAllowGuests}
+                canEdit={meta.canUpdate}
                 onError={onError}
                 flash={(m) => flash(m)}
               />

@@ -153,8 +153,6 @@ export function documentPolicy(a: Access, d: DocLike, team: TeamRow, opts: { has
       unpin: update && published,
       pinToHome: a.isAdmin && published && live,
       manageUsers: write && a.user.role !== "guest" && !d.deletedAt,
-      // Ours: letting anyone with its public link edit it (see shares.ts).
-      allowGuests: update && (a.isAdmin || a.collection(d.collectionId) === "admin"),
       restore: (!!d.deletedAt || !!d.archivedAt) && (write || own),
       unarchive: !!d.archivedAt && write,
       permanentDelete: !!d.deletedAt && (a.isAdmin || own),

@@ -20,8 +20,6 @@ export interface DocMeta {
   canUpdate: boolean;
   canInvite: boolean;
   canShare: boolean;
-  /** Letting anyone with the public link edit it: admins and the collection's managers. */
-  canAllowGuests: boolean;
   /** Archived documents can be deleted without being editable. */
   canDelete: boolean;
 }
@@ -95,7 +93,6 @@ export function DocumentView(p: Props) {
         canUpdate: can(res, res.data.id, "update"),
         canInvite: can(res, res.data.id, "manageUsers"),
         canShare: can(res, res.data.id, "share"),
-        canAllowGuests: can(res, res.data.id, "allowGuests"),
         canDelete: can(res, res.data.id, "delete"),
       };
       cacheMeta(p.id, next);
