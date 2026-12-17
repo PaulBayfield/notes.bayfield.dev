@@ -32,6 +32,7 @@ export function embedUrl(href: string): string | null {
   } catch {
     return null;
   }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   const host = url.hostname.replace(/^www\./, "");
   const path = url.pathname;
   if (host === "youtube.com" || host === "m.youtube.com") {

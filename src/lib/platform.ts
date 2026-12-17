@@ -10,8 +10,18 @@ export const apiBase = isTauri ? (isWindows ? "http://notes.localhost" : "notes:
 
 export const mod = isMac ? "⌘" : "Ctrl";
 
+/** A link that can be followed: not one that runs a script (documents can be written by anyone who has a link to them). */
+export const isSafeLink = (url: string) => {
+  try {
+    return !/^(javascript|vbscript|data|blob):$/.test(new URL(url, location.href).protocol);
+  } catch {
+    return false;
+  }
+};
+
 /** Opens a link in the system browser (desktop) or a new tab (web). */
 export async function openExternal(url: string): Promise<void> {
+  if (!isSafeLink(url)) return;
   if (isTauri) {
     const { openUrl } = await import("@tauri-apps/plugin-opener");
     await openUrl(url);
