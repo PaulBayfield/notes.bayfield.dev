@@ -13,6 +13,7 @@ import { isTauri, openExternal, pickFiles } from "../lib/platform";
 import { acquire, GOTO_USER_EVENT, presence, shareLastCursor, unknownTypes, userPosition, type CollabStatus, type PresenceUser } from "./collab";
 import { BubbleMenu, LINK_EVENT, PasteMenu, SuggestMenu } from "./menus";
 import { pasteMenuPlugin, pasteStructured, pasteUrl } from "./paste";
+import { clipboardPlugin, isPlainPaste } from "./clipboard";
 import { BlockHandle } from "./blockHandle";
 import { TableGrips } from "./tableGrips";
 import { NotesTableView } from "./tables";
@@ -250,6 +251,7 @@ export function Editor(props: Props) {
             },
           }),
           pasteMenuPlugin(),
+          clipboardPlugin(),
           autocorrectPlugin(() => p().spellcheck),
           spellcheckPlugin(() => p().spellcheck && p().editable),
           ...editorKeymaps(),
@@ -306,7 +308,7 @@ export function Editor(props: Props) {
           },
         },
         handlePaste(v, event) {
-          if (!v.editable) return false;
+          if (!v.editable || isPlainPaste()) return false;
           const files = [...(event.clipboardData?.files ?? [])];
           if (files.length) {
             upload(fromFiles(files), v.state.selection.from);

@@ -145,14 +145,6 @@ function toParagraph(state: EditorState) {
   return tr.setSelection(TextSelection.create(tr.doc, $from.pos));
 }
 
-/** Ctrl+Shift+C: inline code over a selection, else turns the line into a code block (or back). */
-export const toggleCode: Command = (state, dispatch) => {
-  const { selection } = state;
-  if (!selection.empty && selection.$from.sameParent(selection.$to) && !selection.$from.parent.type.spec.code)
-    return toggleMark(marks.code_inline)(state, dispatch);
-  return toggleCodeBlock(state, dispatch);
-};
-
 /** Ctrl+Shift+\: the line becomes a code block, or the code block becomes text again. */
 export const toggleCodeBlock: Command = (state, dispatch) => {
   if (!codeAround(state)) return setBlockType(nodes.code_fence, { language: "none" })(state, dispatch);

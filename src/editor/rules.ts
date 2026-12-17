@@ -30,7 +30,6 @@ import {
   newlineInCode,
   outdentInCode,
   selectAllInCode,
-  toggleCode,
   toggleCodeBlock,
   toggleListStyle,
 } from "./editing";
@@ -342,7 +341,6 @@ function keys(collab: boolean): Plugin {
     "Mod-Shift-s": toggleMark(marks.strikethrough),
     "Mod-e": toggleMark(marks.code_inline),
     "Mod-`": toggleMark(marks.code_inline),
-    "Mod-Shift-c": toggleCode,
     "Shift-Ctrl-\\": toggleCodeBlock,
     "Mod-Shift-h": toggleHighlight,
     "Mod-Space": insertMathCmd(nodes.math_inline),

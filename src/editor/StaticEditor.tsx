@@ -20,6 +20,7 @@ import { mermaidEditingPlugin } from "./mermaid";
 import { looksLikeMarkdown, markdownToSlice } from "./markdown";
 import { BubbleMenu, PasteMenu, SuggestMenu } from "./menus";
 import { pasteMenuPlugin, pasteStructured, pasteUrl } from "./paste";
+import { clipboardPlugin, isPlainPaste } from "./clipboard";
 import { BlockHandle } from "./blockHandle";
 import { TableGrips } from "./tableGrips";
 import { NotesTableView } from "./tables";
@@ -76,6 +77,7 @@ export function StaticEditor(props: Props) {
         plugins: [
           suggestPlugin(),
           pasteMenuPlugin(),
+          clipboardPlugin(),
           history(),
           ...editorKeymaps(false),
           mathPlugin,
@@ -115,6 +117,7 @@ export function StaticEditor(props: Props) {
         },
       },
       handlePaste(v, event) {
+        if (isPlainPaste()) return false;
         const text = event.clipboardData?.getData("text/plain") ?? "";
         const html = event.clipboardData?.getData("text/html") ?? "";
         if (text && !v.state.selection.$from.parent.type.spec.code && pasteUrl(v, text, p().user.id)) return true;

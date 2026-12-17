@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Mouse
 import type { EditorView } from "prosemirror-view";
 import { AuthError, authInfo, createDocument, type Envelope, type Team, listEmojis, moveCollection, moveDocument, moveStar, publishDocument, resolveUrl, usersByIds, type Doc, type User } from "./lib/api";
 import { onRealtime } from "./lib/realtime";
+import { copyPlainText } from "./editor/clipboard";
 import { setCustomEmoji } from "./editor/emoji";
 import { refreshCollaborationToken, restoreSession, signOut, type Session } from "./lib/auth";
 import { isMac, isTauri, mod, openExternal } from "./lib/platform";
@@ -467,7 +468,9 @@ function NotesApp({
     else if (ctrl && !e.altKey && e.shiftKey && k === "f") toggleFocus();
     else if (ctrl && !e.altKey && !e.shiftKey && k === "f" && meta) actions.setFindOpen(true);
     else if (ctrl && e.altKey && k === "p" && meta) actions.present();
-    else if (ctrl && e.shiftKey && k === "i" && meta) openPanel("insights");
+    else if (ctrl && !e.altKey && e.shiftKey && k === "c") {
+      if (!copyPlainText()) return;
+    } else if (ctrl && e.shiftKey && k === "i" && meta) openPanel("insights");
     else if (ctrl && !e.altKey && k === "n") void newDoc();
     // Tabs, as in a browser.
     else if (ctrl && !e.altKey && !e.shiftKey && k === "t") router.openTab();

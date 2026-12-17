@@ -2,9 +2,11 @@
 // "Reload" in the desktop app). Shift + right-click still opens the native one.
 
 import { TextSelection } from "prosemirror-state";
+import type { EditorView } from "prosemirror-view";
 import { docIdFromHref, webUrl } from "../lib/api";
 import type { Translate } from "../lib/i18n";
 import { mod, openExternal } from "../lib/platform";
+import { pastePlainText, selectedText } from "../editor/clipboard";
 import { editorAt } from "../editor/registry";
 import { menu, type MenuEntry } from "./Menu";
 import { ArrowLeft, ArrowRight, ClipboardPaste, Columns, Copy, External, LinkIcon, MessageSquare, NewTab, Repeat, Scissors } from "./icons";
@@ -20,10 +22,10 @@ interface Context {
 const key = (combo: string) => `${mod}+${combo}`;
 
 /** Pastes the clipboard as if Ctrl+V were pressed, so the editor's own paste rules apply. */
-async function paste(target: HTMLElement, plain: boolean) {
+async function paste(target: HTMLElement) {
   const data = new DataTransfer();
   try {
-    if (!plain && navigator.clipboard.read) {
+    if (navigator.clipboard.read) {
       for (const item of await navigator.clipboard.read()) {
         for (const type of item.types) if (type === "text/html" || type === "text/plain") data.setData(type, await (await item.getType(type)).text());
       }
@@ -34,6 +36,17 @@ async function paste(target: HTMLElement, plain: boolean) {
   }
   target.focus();
   target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+}
+
+/** Pastes the clipboard's raw text, as Ctrl+Shift+V does. */
+async function pastePlain(view: EditorView) {
+  try {
+    const text = await navigator.clipboard.readText();
+    view.focus();
+    pastePlainText(view, text);
+  } catch {
+    // Clipboard access refused.
+  }
 }
 
 /** Text fields: the browser can paste into them itself once given the text. */
@@ -83,8 +96,9 @@ export function contextMenuFor(target: Element, x: number, y: number, c: Context
       ...(link ? linkItems(link, c) : []),
       view.editable && { label: t("cut"), icon: <Scissors size={15} />, kbd: key("X"), disabled: empty, onClick: command(dom, "cut") },
       { label: t("copy"), icon: <Copy size={15} />, kbd: key("C"), disabled: empty, onClick: command(dom, "copy") },
-      view.editable && { label: t("paste"), icon: <ClipboardPaste size={15} />, kbd: key("V"), onClick: () => void paste(dom, false) },
-      view.editable && { label: t("pastePlain"), kbd: key("Shift+V"), onClick: () => void paste(dom, true) },
+      { label: t("copyText"), kbd: key("Shift+C"), disabled: empty, onClick: () => void navigator.clipboard.writeText(selectedText(view.state)) },
+      view.editable && { label: t("paste"), icon: <ClipboardPaste size={15} />, kbd: key("V"), onClick: () => void paste(dom) },
+      view.editable && { label: t("pastePlain"), kbd: key("Shift+V"), onClick: () => void pastePlain(view) },
       { kind: "separator" },
       editor.comment && !empty && { label: t("comment"), icon: <MessageSquare size={15} />, kbd: key("Alt+M"), onClick: editor.comment },
       { label: t("selectAll"), kbd: key("A"), onClick: command(dom, "selectAll") },
