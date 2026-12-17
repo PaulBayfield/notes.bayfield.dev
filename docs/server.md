@@ -30,7 +30,7 @@ The contract is what this front end (web and desktop) uses, in Outline's exact s
 | Live updates | socket.io (Engine.IO v4, websocket) at `/realtime/`, Outline's event names and payloads. |
 | Files | `attachments.create` (+ the upload endpoint it returns), `attachments.redirect`, `files.get`, exports through `fileOperations.*`. |
 | Public shares | `/s/<shareId>` and `shares.info` for signed-out readers: the web build's `share.html` (`src/share/`) with the page's data in it. |
-| Live public pages | Ours, off by default. `shares.update` takes `liveUpdates` (readers follow the edits) and `allowEditing` (anyone with the link edits, without an account; needs edit access to the document, or managing the collection). The page joins `/collaboration/` with a token for that link and document; `/s/<shareId>/live/<documentId>` gives a fresh one. Guests are cut off as soon as the link stops allowing it. They can't upload, comment or mention people; readers aren't told who is in the document. |
+| Live public pages | Ours, off by default. `shares.update` takes `liveUpdates` (readers follow the edits) and `allowEditing` (anyone with the link edits, without an account; only admins and the collection's managers can turn it on). The page joins `/collaboration/` with a token for that link and document; `/s/<shareId>/live/<documentId>` gives a fresh one. Guests are cut off as soon as the link stops allowing it. They can't upload, comment or mention people; readers aren't told who is in the document. |
 
 Methods the front end calls today:
 

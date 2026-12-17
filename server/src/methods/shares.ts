@@ -108,10 +108,13 @@ const logShare = (name: string, s: ShareRow, actorId: string, changes?: Changes 
   publish({ name: SHARE_CHANGED, data: { id: s.id }, teamId: s.teamId });
 };
 
-/** Readers may publish a page, but only its editors can let everyone else edit it (a collection's: its managers). */
+/**
+ * Readers may publish a page, but only admins and its collection's managers can let guests edit it. Not
+ * those who manage only the document: its editors can give themselves that.
+ */
 async function checkMayOpenEditing(a: Access, s: ShareRow) {
-  if (s.documentId) await documentFor(a, s.documentId, "read_write");
-  else if (!s.collectionId || !atLeastAdmin(a, s.collectionId)) throw forbidden();
+  const collectionId = s.documentId ? (await documentFor(a, s.documentId, "read_write")).collectionId : s.collectionId;
+  if (!a.isAdmin && (!collectionId || !atLeastAdmin(a, collectionId))) throw forbidden();
 }
 
 const sharePolicy = (s: ShareRow, canEdit: boolean) => ({ id: s.id, abilities: { read: true, update: canEdit, revoke: canEdit } });

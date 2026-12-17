@@ -284,7 +284,7 @@ export function CollectionAccessPanel({ collection, me, onChanged, onError, flas
               </div>
               {canManage && (
                 <>
-                  <LiveOptions share={share} canEdit disabled={busy} onChange={(patch) => void act(() => updateShare(share.id, patch))} />
+                  <LiveOptions share={share} canAllowGuests disabled={busy} onChange={(patch) => void act(() => updateShare(share.id, patch))} />
                   <label className="share-option">
                     <span>{t("allowIndexing")}</span>
                     <input type="checkbox" className="switch" checked={share.allowIndexing} disabled={busy} onChange={(e) => void act(() => updateShare(share.id, { allowIndexing: e.target.checked }))} />

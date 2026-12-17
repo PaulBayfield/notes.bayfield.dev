@@ -39,8 +39,8 @@ interface Props {
   canInvite: boolean;
   /** Allowed to publish the document on the web. */
   canShare: boolean;
-  /** Only those who can edit the document can let everyone edit it. */
-  canEdit: boolean;
+  /** Admins and the collection's managers: they can let anyone with the link edit. */
+  canAllowGuests: boolean;
   onError: (e: unknown) => void;
   flash: (message: string) => void;
 }
@@ -61,7 +61,7 @@ export function ShareButton(p: Props) {
 }
 
 /** A public link's live options: following the edits, and making them without an account. */
-export function LiveOptions({ share, canEdit, disabled, onChange }: { share: Share; canEdit: boolean; disabled: boolean; onChange: (patch: { liveUpdates?: boolean; allowEditing?: boolean }) => void }) {
+export function LiveOptions({ share, canAllowGuests, disabled, onChange }: { share: Share; canAllowGuests: boolean; disabled: boolean; onChange: (patch: { liveUpdates?: boolean; allowEditing?: boolean }) => void }) {
   const { t } = useSettings();
   return (
     <>
@@ -75,16 +75,16 @@ export function LiveOptions({ share, canEdit, disabled, onChange }: { share: Sha
       <label className="share-option">
         <span className="share-name">
           {t("allowEditing")}
-          <span className="share-sub">{t(share.documentId ? "allowEditingHint" : "allowEditingCollectionHint")}</span>
+          <span className="share-sub">{t(!canAllowGuests ? "allowEditingManagers" : share.documentId ? "allowEditingHint" : "allowEditingCollectionHint")}</span>
         </span>
-        <input type="checkbox" className="switch" checked={!!share.allowEditing} disabled={disabled || (!canEdit && !share.allowEditing)} onChange={(e) => onChange({ allowEditing: e.target.checked })} />
+        <input type="checkbox" className="switch" checked={!!share.allowEditing} disabled={disabled || (!canAllowGuests && !share.allowEditing)} onChange={(e) => onChange({ allowEditing: e.target.checked })} />
       </label>
     </>
   );
 }
 
 /** Who can open the document, and its public link. `embedded`: shown inside a dialog, not as a popover. */
-export function SharePanel({ documentId, collection, me, canInvite, canShare, canEdit, onError, flash, embedded }: Props & { embedded?: boolean }) {
+export function SharePanel({ documentId, collection, me, canInvite, canShare, canAllowGuests, onError, flash, embedded }: Props & { embedded?: boolean }) {
   const { t } = useSettings();
   const [members, setMembers] = useState<{ membership: Membership; user: User }[] | null>(null);
   const [shares, setShares] = useState<Share[] | null>(null);
@@ -356,7 +356,7 @@ export function SharePanel({ documentId, collection, me, canInvite, canShare, ca
           </div>
           {canShare && (
             <>
-              <LiveOptions share={own} canEdit={canEdit} disabled={busy} onChange={(patch) => void act(() => updateShare(own.id, patch))} />
+              <LiveOptions share={own} canAllowGuests={canAllowGuests} disabled={busy} onChange={(patch) => void act(() => updateShare(own.id, patch))} />
               <label className="share-option">
                 <span>{t("includeNested")}</span>
                 <input
