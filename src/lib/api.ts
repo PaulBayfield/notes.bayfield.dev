@@ -2,7 +2,7 @@
 // Desktop calls go through the Rust proxy (see platform.ts); web calls use the browser's
 // Outline session cookie plus the CSRF header Outline requires for cookie-authenticated writes.
 
-import { apiBase, isTauri } from "./platform";
+import { apiBase, isSafeLink, isTauri } from "./platform";
 import { EDITOR_VERSION } from "../editor/schema";
 import { demoCall, isDemo } from "./demo";
 
@@ -391,9 +391,21 @@ export async function uploadAttachmentFromPath(documentId: string, path: string)
 /** A URL the webview can load for an attachment or other server path. */
 export function resolveUrl(src: string | null | undefined): string {
   if (!src) return "";
+  const shared = sharedFile(src);
+  if (shared) return shared;
   if (src.startsWith("/api/")) return `${apiBase}${src}`;
   if (server && src.startsWith(`${server}/api/`)) return `${apiBase}${src.slice(server.length)}`;
   return src;
+}
+
+/** On a public page, its address ("/s/<id>"): files are served through it, its readers aren't signed in. */
+let sharedPage: string | null = null;
+export const setSharedPage = (path: string) => {
+  sharedPage = path;
+};
+function sharedFile(href: string): string | null {
+  const id = sharedPage && href.match(/\/api\/attachments\.redirect\?(?:.*&)?id=([\w-]+)/)?.[1];
+  return id ? `${sharedPage}/files/${id}` : null;
 }
 
 /** The path of a link to this server ("/doc/…"), or null for other sites. */
@@ -420,7 +432,7 @@ export function collectionIdFromHref(href: string): string | null {
 }
 
 /** Link to a document in Outline's own web app. */
-export const webUrl = (path: string) => `${server}${path}`;
+export const webUrl = (path: string) => `${server}${sharedFile(path) ?? path}`;
 
 // ---------- Comments ----------
 
@@ -631,6 +643,14 @@ function withExtension(name: string, type: string): string {
  * the session); links to other sites open in the browser, which downloads them.
  */
 export async function downloadAttachment(href: string, name: string): Promise<boolean> {
+  const shared = sharedFile(href);
+  if (shared) {
+    const res = await fetch(shared);
+    if (!res.ok) throw new ApiError(`Couldn't download the file (${res.status})`, res.status);
+    saveBlob(name, await res.blob());
+    return true;
+  }
+  if (!isSafeLink(href)) return false;
   const id = href.match(/\/api\/attachments\.redirect\?(?:.*&)?id=([\w-]+)/)?.[1];
   if (id) return downloadFile("attachments.redirect", { id }, name);
   if (isTauri) {
@@ -855,6 +875,10 @@ export interface Share {
   allowIndexing: boolean;
   showLastUpdated?: boolean;
   showTOC?: boolean;
+  /** Its pages follow the documents as they're edited. */
+  liveUpdates?: boolean;
+  /** Anyone with the link edits its pages, without an account. */
+  allowEditing?: boolean;
   sourceTitle?: string;
   views?: number;
 }
@@ -882,7 +906,7 @@ export async function collectionShareInfo(collectionId: string): Promise<Share |
 
 export const createCollectionShare = (collectionId: string) => call<Share>("shares.create", { collectionId, published: true }).then((r) => r.data);
 
-export const updateShare = (id: string, patch: { published?: boolean; includeChildDocuments?: boolean; allowIndexing?: boolean; showLastUpdated?: boolean; showTOC?: boolean }) =>
+export const updateShare = (id: string, patch: { published?: boolean; includeChildDocuments?: boolean; allowIndexing?: boolean; showLastUpdated?: boolean; showTOC?: boolean; liveUpdates?: boolean; allowEditing?: boolean }) =>
   call<Share>("shares.update", { id, ...patch }).then((r) => r.data);
 
 export const revokeShare = (id: string) => call("shares.revoke", { id });

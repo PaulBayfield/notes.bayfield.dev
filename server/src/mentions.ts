@@ -49,6 +49,8 @@ export async function notifyNewMentions(documentId: string, actorId: string | nu
       INSERT INTO document_mentions (document_id, model_id) SELECT ${d.id}, unnest(${ids}::uuid[])
       ON CONFLICT DO NOTHING RETURNING model_id`).map((r) => r.modelId),
   );
+  // Saved by guests of a public link: they can't notify people, nor have whoever saves next do it for them.
+  if (!actorId) return;
   const base = { actorId, documentId: d.id, collectionId: d.collectionId };
   const users: string[] = [];
   for (const id of m.users) if (fresh.has(id) && id !== actorId && (await canRead(id, d))) users.push(id);

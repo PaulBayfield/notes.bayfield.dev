@@ -129,6 +129,9 @@ export interface DocumentRow {
   sourceMetadata: Record<string, unknown> | null;
   createdById: string | null;
   lastModifiedById: string | null;
+  /** Someone without an account, through a public link: the last editor while `lastGuestAt` is `updatedAt`. */
+  lastGuestName: string | null;
+  lastGuestAt: Date | null;
   collaboratorIds: string[];
   revisionCount: number;
   publishedAt: Date | null;
@@ -146,7 +149,7 @@ export interface DocumentRow {
 /** The document columns read back (everything but the Yjs state and the search vector). */
 export const DOC_COLUMNS = sql`d.id, d.url_id, d.team_id, d.collection_id, d.parent_document_id, d.title, d.icon, d.color, d.text, d.content,
   d.full_width, d.insights_enabled, d.preferences, d.is_template, d.template_id, d.source_metadata, d.created_by_id, d.last_modified_by_id,
-  d.collaborator_ids, d.revision_count, d.published_at, d.archived_at, d.deleted_at, d.deleted_by_id, d.created_at, d.updated_at,
+  d.last_guest_name, d.last_guest_at, d.collaborator_ids, d.revision_count, d.published_at, d.archived_at, d.deleted_at, d.deleted_by_id, d.created_at, d.updated_at,
   (SELECT c.deleted_at FROM collections c WHERE c.id = d.collection_id) AS collection_deleted_at`;
 
 /** The users these rows mention, in one query. */
@@ -156,6 +159,9 @@ export async function usersById(ids: (string | null | undefined)[]): Promise<Map
   const rows = await sql<UserRow[]>`SELECT * FROM users WHERE id = ANY(${unique}::uuid[])`;
   return new Map(rows.map((u) => [u.id, u]));
 }
+
+/** Someone who edited through a public link, in a user's shape (they have no account, so no id of their own). */
+const presentGuest = (name: string | null) => ({ id: "guest", name: name || "Guest", avatarUrl: null, color: "#8d96a0", role: "guest" });
 
 /** Documents as the API answers them (Outline's Document), their authors loaded in one go. */
 export async function presentDocuments(rows: DocumentRow[], opts: { includeData?: boolean } = {}) {
@@ -179,7 +185,7 @@ export function presentDocument(d: DocumentRow, users: Map<string, UserRow>, opt
     createdAt: iso(d.createdAt),
     createdBy: person(d.createdById),
     updatedAt: iso(d.updatedAt),
-    updatedBy: person(d.lastModifiedById ?? d.createdById),
+    updatedBy: d.lastGuestAt?.getTime() === d.updatedAt.getTime() ? presentGuest(d.lastGuestName) : person(d.lastModifiedById ?? d.createdById),
     publishedAt: iso(d.publishedAt),
     archivedAt: iso(d.archivedAt),
     deprecatedReason: null,
@@ -260,7 +266,7 @@ export function presentGroup(g: GroupRow) {
   };
 }
 
-export function presentRevision(r: { id: string; documentId: string; title: string; name: string | null; icon: string | null; color: string | null; collaboratorIds: string[]; sourceMetadata: unknown; userId: string | null; createdAt: Date; deletedAt: Date | null; content?: unknown; text?: string }, users: Map<string, UserRow>, opts: { includeData?: boolean } = {}) {
+export function presentRevision(r: { id: string; documentId: string; title: string; name: string | null; icon: string | null; color: string | null; collaboratorIds: string[]; guestNames: string[]; sourceMetadata: unknown; userId: string | null; createdAt: Date; deletedAt: Date | null; content?: unknown; text?: string }, users: Map<string, UserRow>, opts: { includeData?: boolean } = {}) {
   const creator = r.userId ? users.get(r.userId) : undefined;
   return {
     id: r.id,
@@ -270,10 +276,10 @@ export function presentRevision(r: { id: string; documentId: string; title: stri
     icon: r.icon,
     color: r.color,
     ...(opts.includeData ? { data: r.content ?? { type: "doc", content: [] }, text: r.text ?? "" } : {}),
-    collaborators: r.collaboratorIds.map((id) => users.get(id)).filter((u): u is UserRow => !!u).map((u) => presentUser(u)),
+    collaborators: [...r.collaboratorIds.map((id) => users.get(id)).filter((u): u is UserRow => !!u).map((u) => presentUser(u)), ...r.guestNames.map(presentGuest)],
     sourceMetadata: r.sourceMetadata ?? null,
     createdAt: iso(r.createdAt),
-    createdBy: creator ? presentUser(creator) : null,
+    createdBy: creator ? presentUser(creator) : r.guestNames.length ? presentGuest(r.guestNames[0]) : null,
     createdById: r.userId,
     deletedAt: iso(r.deletedAt),
   };

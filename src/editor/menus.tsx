@@ -96,9 +96,11 @@ interface SuggestProps {
   pickFile: (images: boolean) => void;
   /** Whether the image / file blocks are offered (they need a document to attach to). */
   uploads?: boolean;
+  /** Without an account: only dates can be mentioned, not the workspace's people and pages. */
+  guest?: boolean;
 }
 
-export function SuggestMenu({ view, state, t, self, pickFile, uploads = true }: SuggestProps) {
+export function SuggestMenu({ view, state, t, self, pickFile, uploads = true, guest = false }: SuggestProps) {
   const s = suggestKey.getState(state);
   const [items, setItems] = useState<Item[]>([]);
   const [active, setActive] = useState(0);
@@ -148,6 +150,8 @@ export function SuggestMenu({ view, state, t, self, pickFile, uploads = true }: 
         run: insert(e.id),
       }));
       void searchEmoji(query, 8 - own.length).then((found) => done([...own, ...found.map((e) => ({ key: e.name, label: `:${e.name}:`, icon: e.emoji, run: insert(e.name) }))]));
+    } else if (trigger === "[[" && guest) {
+      done([]);
     } else if (trigger === "[[") {
       // Notion's page link: documents only, as a mention.
       const timer = setTimeout(async () => {
@@ -177,12 +181,14 @@ export function SuggestMenu({ view, state, t, self, pickFile, uploads = true }: 
       // collections, as in Outline. Debounced, these hit the server.
       const timer = setTimeout(async () => {
         const q = normalize(query);
-        const [users, docs, groups, collections] = await Promise.all([
-          listUsers(query, MENTION_LIMIT).catch(() => [] as User[]),
-          (query ? searchTitles(query, MENTION_LIMIT) : recentlyViewed(MENTION_LIMIT)).catch(() => []),
-          listGroups(query, 3).catch(() => [] as Group[]),
-          mentionableCollections().then((list) => list.filter((c) => !q || normalize(c.name).includes(q)).slice(0, 3)),
-        ]);
+        const [users, docs, groups, collections] = guest
+          ? [[], [], [], []]
+          : await Promise.all([
+              listUsers(query, MENTION_LIMIT).catch(() => [] as User[]),
+              (query ? searchTitles(query, MENTION_LIMIT) : recentlyViewed(MENTION_LIMIT)).catch(() => []),
+              listGroups(query, 3).catch(() => [] as Group[]),
+              mentionableCollections().then((list) => list.filter((c) => !q || normalize(c.name).includes(q)).slice(0, 3)),
+            ]);
         const mention = (attrs: Record<string, unknown>) => (v: EditorView) => {
           const current = suggestKey.getState(v.state);
           if (!current) return;

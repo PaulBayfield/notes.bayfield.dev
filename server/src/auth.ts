@@ -164,15 +164,36 @@ export function collaborationToken(userId: string, sessionId: string | null): st
   return `${payload}.${sign(payload)}`;
 }
 
-/** The user a collaboration token belongs to, or null when it's forged or expired. */
-export async function verifyCollaborationToken(token: string): Promise<string | null> {
+/** What a signed token of this type says, or null when it's forged, expired or of another type. */
+function readSigned<T>(token: string, type: string): T | null {
   const [payload, mac] = token.split(".");
   if (!payload || !mac) return null;
   const expected = sign(payload);
   if (expected.length !== mac.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(mac))) return null;
   try {
-    const p = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { u: string; s?: string; t: string; exp: number };
-    if (p.t !== "collaboration" || p.exp <= Date.now()) return null;
+    const p = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as T & { t: string; exp: number };
+    return p.t === type && p.exp > Date.now() ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A token for a public page shown live: opens that document through that link, as long as the link allows it. */
+export function shareToken(shareId: string, documentId: string): string {
+  const payload = Buffer.from(JSON.stringify({ sh: shareId, d: documentId, t: "share", exp: Date.now() + DAY })).toString("base64url");
+  return `${payload}.${sign(payload)}`;
+}
+
+export function verifyShareToken(token: string): { shareId: string; documentId: string } | null {
+  const p = readSigned<{ sh: string; d: string }>(token, "share");
+  return p && { shareId: p.sh, documentId: p.d };
+}
+
+/** The user a collaboration token belongs to, or null when it's forged or expired. */
+export async function verifyCollaborationToken(token: string): Promise<string | null> {
+  const p = readSigned<{ u: string; s?: string }>(token, "collaboration");
+  if (!p) return null;
+  try {
     if (!p.s) return p.u;
     // Signed out since (here, or by an admin): the token is dead too.
     const rows = await sql<{ id: string }[]>`SELECT id FROM sessions WHERE user_id = ${p.u} AND expires_at > now()`;

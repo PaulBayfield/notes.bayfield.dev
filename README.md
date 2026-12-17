@@ -69,6 +69,9 @@ day, even on a modest laptop.
   and drop to reorder or move documents; resizable by dragging its edge; home with recent documents
 - **Live:** collaborative editing over Outline's own collaboration server (Yjs) with cursors and presence; the
   sidebar, titles and comments update as others change them
+- **Public links:** publish a document (with its nested pages) or a collection on the web, in the app's own look;
+  optionally live, following the edits as they're made, or editable by anyone with the link, without an account
+  (guests' edits are in the page's history, with the version from before them)
 - **Editor:** `/` block menu, `@` mentions, `:` emoji, Markdown shortcuts (`#`, `-`, `- [ ]`, `>`, ```` ``` ````,
   `**bold**`…), Markdown paste, a formatting toolbar on selection, to-do lists, tables, notices, toggles, code
   blocks with syntax colours, math (KaTeX), Mermaid diagrams, images and file uploads (paste or drop)

@@ -16,6 +16,8 @@ export default defineConfig(() => ({
 
   build: {
     target: "es2022",
+    // The app, and the public pages the server fills in (src/share/).
+    rolldownOptions: { input: ["index.html", "share.html"] },
     chunkSizeWarningLimit: 1500,
   },
 

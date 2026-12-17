@@ -1,4 +1,4 @@
-// ProseMirror JSON → HTML, for public share pages and HTML exports. Plain JSON in, escaped HTML out:
+// ProseMirror JSON → HTML, for HTML exports and what public pages show before their scripts run. Plain JSON in, escaped HTML out:
 // every text and attribute goes through esc(), and links only keep http(s), mailto and relative URLs.
 
 import type { PMNode } from "./markdown.ts";
@@ -73,8 +73,8 @@ function blocks(nodes: PMNode[] | undefined, rewrite: (url: string) => string): 
   return (nodes ?? []).map((n) => block(n, rewrite)).join("\n");
 }
 
-/** A heading's anchor, for links and the table of contents ("h-" and its text, as Outline). */
-export const headingId = (t: string) =>
+/** A heading's anchor, for links to it ("h-" and its text, as Outline). */
+const headingId = (t: string) =>
   "h-" +
   t
     .normalize("NFKD")
@@ -83,10 +83,6 @@ export const headingId = (t: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-/** The document's headings (level, text), for a table of contents. */
-export function headingsOf(doc: PMNode | null): { level: number; text: string }[] {
-  return (doc?.content ?? []).filter((n) => n.type === "heading").map((n) => ({ level: Number(n.attrs?.level ?? 1), text: text(n) }));
-}
 
 function block(n: PMNode, rewrite: (url: string) => string): string {
   const kids = () => blocks(n.content, rewrite);
@@ -151,12 +147,12 @@ export function toHtml(doc: PMNode | null | undefined, rewrite: (url: string) =>
 /** Where the "Published with Notes" badge points. */
 const PROJECT_URL = "https://github.com/PaulBayfield/notes.bayfield.dev";
 
-/** The workspace a public page belongs to: its name and logo in the header, the footer's badge. */
+/** The workspace a page belongs to (an app asking for access): its name and logo in the header, the footer's badge. */
 export interface Brand {
   name: string;
   /** A public URL (workspace logos are public files), or null for its initial. */
   logo: string | null;
-  /** Where the name links: the shared page's home. */
+  /** Where the name links. */
   home: string;
 }
 
@@ -171,27 +167,25 @@ function brandFooter(b: Brand, lang: string) {
 <a class="made-with" href="${PROJECT_URL}" target="_blank" rel="noopener"><img src="/favicon.svg" alt="" width="16" height="16">${fr ? "Publié avec <strong>Notes</strong>" : "Published with <strong>Notes</strong>"}</a></footer>`;
 }
 
-/** A standalone page around a document's HTML (exports, share pages; `brand` for public pages). */
-export function page(title: string, body: string, opts: { nav?: string; lang?: string; noindex?: boolean; brand?: Brand } = {}): string {
+/** A standalone page (exports; `brand` for the server's own pages). */
+export function page(title: string, body: string, opts: { lang?: string; brand?: Brand } = {}): string {
   const lang = opts.lang ?? "en";
   return `<!doctype html>
 <html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-${opts.noindex !== false ? '<meta name="robots" content="noindex">' : ""}<title>${esc(opts.brand && opts.brand.name !== title ? `${title} · ${opts.brand.name}` : title)}</title>
+<meta name="robots" content="noindex"><title>${esc(opts.brand && opts.brand.name !== title ? `${title} · ${opts.brand.name}` : title)}</title>
 ${opts.brand ? `<link rel="icon" href="${esc(opts.brand.logo ?? "/favicon.svg")}">` : ""}
 <style>
 :root{color-scheme:light dark;--fg:#1f2328;--muted:#656d76;--bg:#fff;--line:#d0d7de;--code:#f6f8fa;--accent:#0969da}
 @media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#8d96a0;--bg:#0d1117;--line:#30363d;--code:#161b22;--accent:#4493f8}}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
 .layout{display:flex;max-width:1100px;margin:0 auto;gap:32px;padding:32px 20px}
-nav{flex:0 0 220px;font-size:14px}nav ul{list-style:none;padding-left:12px;margin:0}nav>ul{padding:0}nav a{color:var(--muted);text-decoration:none;display:block;padding:2px 0}nav a.current{color:var(--fg);font-weight:600}
 main{flex:1;min-width:0;max-width:760px}h1.title{font-size:2.1em;margin:0 0 .6em}
 a{color:var(--accent)}img,video{max-width:100%;height:auto;border-radius:4px}pre{background:var(--code);padding:12px 14px;border-radius:6px;overflow:auto}
 code{background:var(--code);padding:.1em .35em;border-radius:4px;font-size:.92em}pre code{background:none;padding:0}
 blockquote{margin:0;padding-left:14px;border-left:3px solid var(--line);color:var(--muted)}table{border-collapse:collapse;display:block;overflow:auto}
 th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top}th{background:var(--code)}ul.tasks{list-style:none;padding-left:4px}
 .notice{padding:10px 14px;border-radius:6px;background:var(--code);border-left:4px solid var(--accent);margin:1em 0}.notice-warning{border-color:#d29922}.notice-success,.notice-tip{border-color:#2da44e}
-.mention{color:var(--accent);font-weight:500}.updated{color:var(--muted);font-size:14px;margin-top:3em}
-@media (max-width:760px){.layout{display:block}nav{margin-bottom:24px}}
+.mention{color:var(--accent);font-weight:500}
 body.branded{min-height:100vh;display:flex;flex-direction:column}body.branded .layout{flex:1;width:100%;box-sizing:border-box}
 .brand-bar{border-bottom:1px solid var(--line);padding:10px max(20px,calc((100% - 1100px) / 2 + 20px))}
 .brand{display:inline-flex;align-items:center;gap:10px;color:var(--fg);text-decoration:none;font-weight:600;font-size:15px}
@@ -201,6 +195,6 @@ body.branded{min-height:100vh;display:flex;flex-direction:column}body.branded .l
 .made-with{display:inline-flex;align-items:center;gap:6px;color:var(--muted);text-decoration:none;padding:4px 10px;border:1px solid var(--line);border-radius:999px}
 .made-with:hover{color:var(--fg);border-color:var(--muted)}.made-with strong{color:var(--fg);font-weight:600}
 </style></head>
-<body${opts.brand ? ' class="branded"' : ""}>${opts.brand ? brandHeader(opts.brand) : ""}<div class="layout">${opts.nav ? `<nav>${opts.nav}</nav>` : ""}<main><h1 class="title">${esc(title)}</h1>
+<body${opts.brand ? ' class="branded"' : ""}>${opts.brand ? brandHeader(opts.brand) : ""}<div class="layout"><main><h1 class="title">${esc(title)}</h1>
 ${body}</main></div>${opts.brand ? brandFooter(opts.brand, lang) : ""}</body></html>`;
 }

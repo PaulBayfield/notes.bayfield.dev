@@ -41,6 +41,8 @@ const FIELD_LABELS: Record<string, StringKey> = {
   allowIndexing: "allowIndexing",
   showLastUpdated: "showLastUpdated",
   showToc: "showToc",
+  liveUpdates: "liveUpdates",
+  allowEditing: "allowEditing",
   urlId: "fieldLinkName",
   expiresAt: "expiration",
   defaultUserRole: "sDefaultRole",

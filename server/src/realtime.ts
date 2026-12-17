@@ -12,7 +12,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { sql } from "./db.ts";
 import { Access } from "./access.ts";
 import { userFromCookieHeader } from "./auth.ts";
-import { bus, type ChangeEvent } from "./events.ts";
+import { bus, SHARE_CHANGED, type ChangeEvent } from "./events.ts";
 import type { UserRow } from "./users.ts";
 
 const PING_MS = 25_000;
@@ -84,7 +84,7 @@ setInterval(() => {
 
 // Changes, to whoever can see them.
 bus.on("change", async (e: ChangeEvent) => {
-  if (!clients.size || e.name === "documents.content") return;
+  if (!clients.size || e.name === "documents.content" || e.name === SHARE_CHANGED) return;
   if (e.name === "users.signed_out") {
     for (const c of clients) if (c.user.id === e.data.id) c.ws.close();
     return;

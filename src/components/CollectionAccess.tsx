@@ -30,6 +30,7 @@ import {
 import { useSettings } from "../lib/settings";
 import { Avatar } from "./Avatar";
 import { Copy, Globe, Users } from "./icons";
+import { LiveOptions } from "./ShareButton";
 
 const PERMISSIONS: [DocumentPermission, "canView" | "canEdit" | "canManage"][] = [
   ["read", "canView"],
@@ -257,7 +258,7 @@ export function CollectionAccessPanel({ collection, me, onChanged, onError, flas
             </span>
             <span className="share-name">
               {t("publishCollection")}
-              <span className="share-sub">{isPublic ? t("anyoneWithLinkCollection") : t("onlyPeopleWithAccess")}</span>
+              <span className="share-sub">{isPublic ? t(share.allowEditing ? "anyoneWithLinkEditsCollection" : "anyoneWithLinkCollection") : t("onlyPeopleWithAccess")}</span>
             </span>
             <input
               type="checkbox"
@@ -283,6 +284,7 @@ export function CollectionAccessPanel({ collection, me, onChanged, onError, flas
               </div>
               {canManage && (
                 <>
+                  <LiveOptions share={share} canEdit disabled={busy} onChange={(patch) => void act(() => updateShare(share.id, patch))} />
                   <label className="share-option">
                     <span>{t("allowIndexing")}</span>
                     <input type="checkbox" className="switch" checked={share.allowIndexing} disabled={busy} onChange={(e) => void act(() => updateShare(share.id, { allowIndexing: e.target.checked }))} />

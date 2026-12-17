@@ -9,7 +9,7 @@ import { Dialog } from "./Dialogs";
 import { COLORS, IconPicker } from "./IconPicker";
 import { FileText, Shapes, X } from "./icons";
 import { FindBar } from "./FindBar";
-import { TocNav } from "./Panel";
+import { TocNav } from "./Toc";
 import { embedsEnabled } from "../lib/docPrefs";
 import type { HeadingPrefixStyle } from "../editor/headingPrefix";
 import { Editor, type EditorStatus, type Heading } from "../editor/Editor";

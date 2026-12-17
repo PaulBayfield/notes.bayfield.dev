@@ -1,20 +1,27 @@
-// shares.*: public links to documents, and the public pages they open (/s/<id>), rendered here as plain
-// read-only HTML since Outline's own web app is gone. With includeChildDocuments, the page has a sidebar
-// of the document's children, each at /s/<id>/doc/<slug-urlId>. Files in a shared document are served
-// through the share (/s/<id>/files/<attachment>), only when the shared documents link to them.
+// shares.*: public links to documents, and the public pages they open (/s/<id>): the web build's
+// share.html (src/share/), with the page's data in it, and its text as plain HTML for search engines and
+// until the scripts have run. With includeChildDocuments, the page has a sidebar of the document's
+// children, each at /s/<id>/doc/<slug-urlId>. Files in a shared document are served through the share
+// (/s/<id>/files/<attachment>), only when the shared documents link to them.
+//
+// A link can also show its pages live (liveUpdates) and let anyone who has it edit them (allowEditing):
+// the page then joins the collaboration server with a token for that document and that link.
 
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { Hono } from "hono";
-import type { AppEnv } from "../auth.ts";
+import { shareToken, type AppEnv } from "../auth.ts";
+import { DIST_DIR } from "../config.ts";
 import { sql } from "../db.ts";
 import { Access } from "../access.ts";
 import { collectionUrl, documentUrl, slugify, type NavNode } from "../content.ts";
-import { esc, headingId, headingsOf, page as htmlPage, toHtml } from "../html.ts";
-import { forbidden, invalid, notFound } from "../http.ts";
+import { esc, toHtml } from "../html.ts";
+import { forbidden, invalid, notFound, rateLimit } from "../http.ts";
 import type { PMNode } from "../markdown.ts";
 import { collectionPolicy, documentPolicy } from "../policies.ts";
 import { DOC_COLUMNS, presentUser, usersById, type DocumentRow } from "../presenters.ts";
 import { method } from "../rpc.ts";
-import { audit, diff, type Changes } from "../events.ts";
+import { audit, diff, publish, SHARE_CHANGED, type Changes } from "../events.ts";
 import { disposition, exists, open } from "../storage.ts";
 import { teamById, teamUrl, type TeamRow } from "../users.ts";
 import { collectionFor, documentFor, page } from "./common.ts";
@@ -32,6 +39,10 @@ interface ShareRow {
   allowSubscriptions: boolean;
   showLastUpdated: boolean;
   showToc: boolean;
+  /** Its pages follow the documents as they're edited. */
+  liveUpdates: boolean;
+  /** Anyone with the link edits its pages, without an account. */
+  allowEditing: boolean;
   domain: string | null;
   title: string | null;
   iconUrl: string | null;
@@ -77,6 +88,8 @@ async function present(rows: ShareRow[]) {
       allowIndexing: s.allowIndexing,
       showLastUpdated: s.showLastUpdated,
       showTOC: s.showToc,
+      liveUpdates: s.liveUpdates,
+      allowEditing: s.allowEditing,
       expiresAt: iso(s.expiresAt),
       views: s.views,
       createdAt: iso(s.createdAt),
@@ -89,9 +102,17 @@ async function present(rows: ShareRow[]) {
 
 const atLeastAdmin = (a: Access, collectionId: string) => a.isAdmin || a.collection(collectionId) === "admin";
 
-/** Shared links in the events log (they aren't live updates). */
-const logShare = (name: string, s: ShareRow, actorId: string, changes?: Changes | null) =>
+/** Shared links in the events log (they aren't live updates), and to the collaboration server, which holds their guests. */
+const logShare = (name: string, s: ShareRow, actorId: string, changes?: Changes | null) => {
   audit({ name, data: { id: s.id, published: s.published, collectionShare: !s.documentId }, teamId: s.teamId, documentId: s.documentId, collectionId: s.collectionId, actorId, changes });
+  publish({ name: SHARE_CHANGED, data: { id: s.id }, teamId: s.teamId });
+};
+
+/** Readers may publish a page, but only its editors can let everyone else edit it (a collection's: its managers). */
+async function checkMayOpenEditing(a: Access, s: ShareRow) {
+  if (s.documentId) await documentFor(a, s.documentId, "read_write");
+  else if (!s.collectionId || !atLeastAdmin(a, s.collectionId)) throw forbidden();
+}
 
 const sharePolicy = (s: ShareRow, canEdit: boolean) => ({ id: s.id, abilities: { read: true, update: canEdit, revoke: canEdit } });
 
@@ -153,6 +174,7 @@ method("shares.create", async (call) => {
       INSERT INTO shares (team_id, user_id, document_id, collection_id, published, include_child_documents)
       VALUES (${team.id}, ${call.user.id}, ${d.id}, ${d.collectionId}, ${published ?? false}, ${call.params.boolean("includeChildDocuments") ?? false}) RETURNING *`;
   } else if (published !== undefined && published !== s.published) {
+    if (published && s.allowEditing) await checkMayOpenEditing(a, s);
     [s] = await sql<ShareRow[]>`UPDATE shares SET published = ${published}, updated_at = now() WHERE id = ${s.id} RETURNING *`;
   }
   logShare("shares.create", s, call.user.id);
@@ -166,6 +188,9 @@ method("shares.update", async (call) => {
   if (!s) throw notFound();
   if (s.documentId) await documentFor(a, s.documentId);
   else if (s.collectionId && !atLeastAdmin(a, s.collectionId)) throw forbidden();
+  const allowEditing = p.boolean("allowEditing") ?? s.allowEditing;
+  // Opening it to everyone, or opening more to them.
+  if (allowEditing && (!s.allowEditing || (p.boolean("published") && !s.published) || (p.boolean("includeChildDocuments") && !s.includeChildDocuments) || p.has("expiresAt"))) await checkMayOpenEditing(a, s);
   const urlId = p.has("urlId") ? (p.nullableString("urlId", 100) ?? null) : s.urlId;
   if (urlId && !/^[a-zA-Z0-9-]{1,100}$/.test(urlId)) throw invalid("The link name can only use letters, digits and dashes");
   if (urlId && urlId !== s.urlId) {
@@ -175,11 +200,11 @@ method("shares.update", async (call) => {
   const [u] = await sql<ShareRow[]>`
     UPDATE shares SET published = ${p.boolean("published") ?? s.published}, include_child_documents = ${p.boolean("includeChildDocuments") ?? s.includeChildDocuments},
       allow_indexing = ${p.boolean("allowIndexing") ?? s.allowIndexing}, show_last_updated = ${p.boolean("showLastUpdated") ?? s.showLastUpdated},
-      show_toc = ${p.boolean("showTOC") ?? s.showToc}, allow_subscriptions = ${p.boolean("allowSubscriptions") ?? s.allowSubscriptions}, url_id = ${urlId},
+      show_toc = ${p.boolean("showTOC") ?? s.showToc}, live_updates = ${p.boolean("liveUpdates") ?? s.liveUpdates}, allow_editing = ${allowEditing}, allow_subscriptions = ${p.boolean("allowSubscriptions") ?? s.allowSubscriptions}, url_id = ${urlId},
       title = ${p.has("title") ? (p.nullableString("title", 255) ?? null) : s.title},
       expires_at = ${p.has("expiresAt") ? (p.raw.expiresAt ? new Date(String(p.raw.expiresAt)) : null) : s.expiresAt}, updated_at = now()
     WHERE id = ${s.id} RETURNING *`;
-  logShare("shares.update", u, call.user.id, diff(s, u, ["published", "includeChildDocuments", "allowIndexing", "showLastUpdated", "showToc", "urlId", "title", "expiresAt"]));
+  logShare("shares.update", u, call.user.id, diff(s, u, ["published", "includeChildDocuments", "allowIndexing", "showLastUpdated", "showToc", "liveUpdates", "allowEditing", "urlId", "title", "expiresAt"]));
   return { data: (await present([u]))[0], policies: [sharePolicy(u, true)] };
 });
 
@@ -215,7 +240,7 @@ interface Live {
   s: ShareRow;
   /** The shared document; null for a whole collection. */
   root: DocumentRow | null;
-  collection: { id: string; name: string; content: unknown; documentStructure: NavNode[] | null } | null;
+  collection: { id: string; name: string; icon: string | null; color: string | null; content: unknown; documentStructure: NavNode[] | null } | null;
   /** Every document the link opens (the root and its children, or the collection's). */
   docs: DocumentRow[];
 }
@@ -233,7 +258,7 @@ async function liveShare(id: string, team: TeamRow): Promise<Live | null> {
   }
   if (!s.collectionId) return null;
   const [collection] = await sql<NonNullable<Live["collection"]>[]>`
-    SELECT id, name, content, document_structure FROM collections WHERE id = ${s.collectionId} AND deleted_at IS NULL AND archived_at IS NULL AND sharing`;
+    SELECT id, name, icon, color, content, document_structure FROM collections WHERE id = ${s.collectionId} AND deleted_at IS NULL AND archived_at IS NULL AND sharing`;
   if (!collection) return null;
   const docs = await sql<DocumentRow[]>`
     SELECT ${DOC_COLUMNS} FROM documents d WHERE d.collection_id = ${collection.id} AND d.deleted_at IS NULL AND d.archived_at IS NULL AND d.published_at IS NOT NULL AND NOT d.is_template`;
@@ -249,40 +274,96 @@ async function childrenOf(root: DocumentRow) {
     SELECT ${DOC_COLUMNS} FROM documents d WHERE d.id IN (SELECT id FROM t) ORDER BY d.title`;
 }
 
+/**
+ * What a link allows on a document right now, for the collaboration server: null when it isn't live (or
+ * gone, expired, unpublished…). The same rules as liveShare, for one document.
+ */
+export async function shareGrant(shareId: string, documentId: string): Promise<{ canEdit: boolean } | null> {
+  const [s] = await sql<ShareRow[]>`
+    SELECT s.* FROM shares s JOIN teams t ON t.id = s.team_id
+    WHERE s.id = ${shareId} AND s.revoked_at IS NULL AND s.published AND t.sharing AND (s.expires_at IS NULL OR s.expires_at > now()) AND (s.live_updates OR s.allow_editing)`;
+  if (!s) return null;
+  const [d] = await sql<{ archivedAt: Date | null; isTemplate: boolean }[]>`
+    SELECT archived_at, is_template FROM documents WHERE id = ${documentId} AND team_id = ${s.teamId} AND deleted_at IS NULL AND published_at IS NOT NULL`;
+  if (!d) return null;
+  if (s.documentId && s.documentId !== documentId) {
+    if (!s.includeChildDocuments) return null;
+    // Up from the document to the shared one, every page on the way being public too.
+    const [found] = await sql`
+      WITH RECURSIVE up AS (
+        SELECT id, parent_document_id FROM documents WHERE id = ${documentId} AND archived_at IS NULL
+        UNION SELECT p.id, p.parent_document_id FROM documents p JOIN up ON p.id = up.parent_document_id
+        WHERE p.deleted_at IS NULL AND p.published_at IS NOT NULL AND (p.archived_at IS NULL OR p.id = ${s.documentId}))
+      SELECT 1 FROM up WHERE id = ${s.documentId}`;
+    if (!found) return null;
+  } else if (!s.documentId) {
+    const [found] = await sql`
+      SELECT 1 FROM documents d JOIN collections c ON c.id = d.collection_id
+      WHERE d.id = ${documentId} AND c.id = ${s.collectionId} AND d.archived_at IS NULL AND NOT d.is_template AND c.deleted_at IS NULL AND c.archived_at IS NULL AND c.sharing`;
+    if (!found) return null;
+  }
+  return { canEdit: s.allowEditing && !d.archivedAt && !d.isTemplate };
+}
+
 const sharedPath = (shareId: string, d: { id: string; title: string; urlId: string }, rootId: string | null) =>
   d.id === rootId ? `/s/${shareId}` : `/s/${shareId}/doc/${slugify(d.title)}-${d.urlId}`;
 
-function nav(shareId: string, live: Live, current: string | null) {
-  const visible = new Map(live.docs.map((d) => [d.id, d]));
-  const link = (d: { id: string; title: string; urlId: string }) =>
-    `<a href="${esc(sharedPath(shareId, d, live.root?.id ?? null))}"${d.id === current ? ' class="current"' : ""}>${esc(d.title || "Untitled")}</a>`;
-  if (live.collection) {
-    // The collection's own order.
-    const level = (nodes: NavNode[]): string => {
-      const shown = nodes.map((n) => [n, visible.get(n.id)] as const).filter(([, d]) => d);
-      return shown.length ? `<ul>${shown.map(([n, d]) => `<li>${link(d!)}${level(n.children ?? [])}</li>`).join("")}</ul>` : "";
-    };
-    const home = `<ul><li><a href="/s/${esc(shareId)}"${current === null ? ' class="current"' : ""}><strong>${esc(live.collection.name)}</strong></a></li></ul>`;
-    return home + level(live.collection.documentStructure ?? []);
-  }
-  const root = live.root!;
-  const level = (parentId: string): string => {
-    const kids = live.docs.filter((d) => d.parentDocumentId === parentId);
-    return kids.length ? `<ul>${kids.map((d) => `<li>${link(d)}${level(d.id)}</li>`).join("")}</ul>` : "";
-  };
-  return `<ul><li>${link(root)}${level(root.id)}</li></ul>`;
+/** A page in the sidebar of a public link. */
+interface SharedNode {
+  id: string;
+  urlId: string;
+  title: string;
+  icon: string | null;
+  color: string | null;
+  href: string;
+  children: SharedNode[];
 }
 
-/** Outline's "show table of contents": the headings, linked to their anchors. */
-function toc(content: unknown) {
-  const hs = headingsOf(content as PMNode).filter((h) => h.text.trim());
-  if (hs.length < 2) return "";
-  const min = Math.min(...hs.map((h) => h.level));
-  const items = hs.map((h) => `<li style="margin-left:${(h.level - min) * 16}px"><a href="#${esc(headingId(h.text))}">${esc(h.text)}</a></li>`).join("");
-  return `<details class="toc" open><summary>Contents</summary><ul>${items}</ul></details>
-<style>.toc{border:1px solid var(--line);border-radius:6px;padding:8px 14px;margin:0 0 1.5em;font-size:14px}.toc ul{list-style:none;padding:0;margin:6px 0 0}
-nav .toc{border:0;padding:0;margin:0}nav .toc summary{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;color:var(--muted);cursor:pointer}
-nav .toc a{padding:2px 0}.toc-side{position:sticky;top:16px}nav ul+.toc-side{margin-top:20px}</style>`;
+function tree(shareId: string, live: Live): SharedNode[] {
+  const node = (d: DocumentRow, children: SharedNode[]): SharedNode => ({
+    id: d.id,
+    urlId: d.urlId,
+    title: d.title,
+    icon: d.icon,
+    color: d.color,
+    href: sharedPath(shareId, d, live.root?.id ?? null),
+    children,
+  });
+  if (live.collection) {
+    // The collection's own order.
+    const visible = new Map(live.docs.map((d) => [d.id, d]));
+    const level = (nodes: NavNode[]): SharedNode[] =>
+      nodes.flatMap((n) => {
+        const d = visible.get(n.id);
+        return d ? [node(d, level(n.children ?? []))] : [];
+      });
+    return level(live.collection.documentStructure ?? []);
+  }
+  const level = (parentId: string): SharedNode[] => live.docs.filter((d) => d.parentDocumentId === parentId).map((d) => node(d, level(d.id)));
+  return [node(live.root!, level(live.root!.id))];
+}
+
+/** A document's content for everyone: without its comments' anchors, nor the ids of the people it mentions. */
+function publicContent(n: PMNode): PMNode {
+  const out = { ...n };
+  if (n.marks) out.marks = n.marks.filter((m) => m.type !== "comment");
+  if (n.type === "mention") out.attrs = { ...n.attrs, actorId: null, ...(n.attrs?.type === "user" || n.attrs?.type === "group" ? { modelId: "" } : {}) };
+  if (n.content) out.content = n.content.map(publicContent);
+  return out;
+}
+
+const shellPath = resolve(DIST_DIR, "share.html");
+const shell = existsSync(shellPath) ? readFileSync(shellPath, "utf8") : null;
+
+/** The public page (src/share/) around its data. */
+function sharePage(opts: { title: string; lang?: string; icon?: string | null; noindex: boolean; body: string; data: unknown }) {
+  if (!shell) return `<!doctype html><meta charset="utf-8"><title>${esc(opts.title)}</title><p>No web build: run npm run build.</p>`;
+  const head = `${opts.noindex ? '<meta name="robots" content="noindex">' : ""}<link rel="icon" href="${esc(opts.icon ?? "/favicon.svg")}">`;
+  return shell
+    .replace(/<title>.*?<\/title>/, () => `<title>${esc(opts.title)}</title>${head}`)
+    .replace('<html lang="en"', () => `<html lang="${esc((opts.lang ?? "en").slice(0, 2))}"`)
+    .replace("<!--share-body-->", () => opts.body)
+    .replace('"__SHARE_DATA__"', () => JSON.stringify(opts.data).replace(/</g, "\\u003c"));
 }
 
 export const shareRoutes = new Hono<AppEnv>();
@@ -302,40 +383,61 @@ async function render(shareId: string, docRef: string | null, team: TeamRow) {
     const target = m ? live.docs.find((d) => d.urlId === m[1]) : undefined;
     return target ? sharedPath(shareId, target, live.root?.id ?? null) + (m?.[2] ?? "") : files(url);
   };
-  const lang = team.preferences && typeof team.preferences.language === "string" ? team.preferences.language : undefined;
-  const brand = { name: team.name, logo: team.avatarUrl, home: `/s/${shareId}` };
-  if (!doc) {
-    // A collection's landing page: its description, and its documents in the sidebar.
-    const c = live.collection!;
-    const body = (c.content ? toHtml(c.content as PMNode, links) : "") || `<p>${live.docs.length} documents</p>`;
-    return htmlPage(s.title || c.name, body, { nav: nav(shareId, live, null), noindex: !s.allowIndexing, lang, brand });
-  }
-  const updated = s.showLastUpdated ? `<p class="updated">Updated ${esc(doc.updatedAt.toISOString().slice(0, 10))}</p>` : "";
-  // The workspace's table of contents position (Outline's tocPosition, "left" by default): in the side
-  // column, under the shared pages' tree, or above the text.
-  const contents = s.showToc ? toc(doc.content) : "";
-  const tocLeft = !!contents && (team.preferences?.tocPosition ?? "left") === "left";
-  const tree = live.collection || live.docs.length > 1 ? nav(shareId, live, doc.id) : "";
-  const side = tree + (tocLeft ? `<div class="toc-side">${contents}</div>` : "");
-  return htmlPage(doc.title || "Untitled", (tocLeft ? "" : contents) + toHtml(doc.content as PMNode, links) + updated, {
-    nav: side || undefined,
+  const c = live.collection;
+  const title = doc ? doc.title || "Untitled" : s.title || c!.name;
+  const content = (doc ? doc.content : c!.content) as PMNode | null;
+  const grant = doc && (s.liveUpdates || s.allowEditing) ? await shareGrant(s.id, doc.id) : null;
+  return sharePage({
+    title: team.name === title ? title : `${title} · ${team.name}`,
+    lang: typeof team.preferences?.language === "string" ? team.preferences.language : undefined,
+    icon: team.avatarUrl,
     noindex: !s.allowIndexing,
-    lang,
-    brand,
+    body: `<article class="doc"><h1 class="doc-title">${esc(title)}</h1><div class="doc-content">${toHtml(content, links)}</div></article>`,
+    data: {
+      shareId,
+      brand: { name: team.name, logo: team.avatarUrl, home: `/s/${shareId}` },
+      title,
+      icon: (doc ?? c!).icon,
+      color: (doc ?? c!).color,
+      documentId: doc?.id ?? null,
+      collection: c && { name: s.title || c.name, icon: c.icon, color: c.color },
+      tree: c || live.docs.length > 1 ? tree(shareId, live) : [],
+      content: content && publicContent(content),
+      updatedAt: doc && s.showLastUpdated ? iso(doc.updatedAt) : null,
+      fullWidth: !!doc?.fullWidth,
+      headingPrefix: doc?.preferences?.headingPrefix ?? null,
+      toc: s.showToc ? (team.preferences?.tocPosition === "right" ? "right" : "left") : null,
+      live: grant && { token: shareToken(s.id, doc!.id), canEdit: grant.canEdit },
+    },
   });
 }
 
 const notFoundPage = (_c?: unknown) =>
-  new Response(htmlPage("Not found", "<p>This link doesn't exist, or isn't shared any more.</p>"), { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
+  new Response(sharePage({ title: "Not found", noindex: true, body: "<p>This link doesn't exist, or isn't shared any more.</p>", data: null }), {
+    status: 404,
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
 
 shareRoutes.get("/:shareId", async (c) => {
   const html = await render(c.req.param("shareId"), null, c.get("team"));
+  c.header("Cache-Control", "no-cache");
   return html ? c.html(html) : notFoundPage(c);
 });
 
 shareRoutes.get("/:shareId/doc/:doc", async (c) => {
   const html = await render(c.req.param("shareId"), c.req.param("doc"), c.get("team"));
+  c.header("Cache-Control", "no-cache");
   return html ? c.html(html) : notFoundPage(c);
+});
+
+/** A fresh token for a page shown live, when its own has expired or what the link allows has changed. */
+shareRoutes.get("/:shareId/live/:documentId", async (c) => {
+  rateLimit(c, "share-live", 120, 60_000);
+  const live = await liveShare(c.req.param("shareId"), c.get("team"));
+  const doc = live?.docs.find((d) => d.id === c.req.param("documentId"));
+  const grant = live && doc ? await shareGrant(live.s.id, doc.id) : null;
+  c.header("Cache-Control", "no-store");
+  return grant ? c.json({ token: shareToken(live!.s.id, doc!.id), canEdit: grant.canEdit }) : c.json(notFound().toJSON(), 404);
 });
 
 shareRoutes.get("/:shareId/files/:id", async (c) => {

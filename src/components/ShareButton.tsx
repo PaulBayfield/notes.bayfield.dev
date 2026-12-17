@@ -39,6 +39,8 @@ interface Props {
   canInvite: boolean;
   /** Allowed to publish the document on the web. */
   canShare: boolean;
+  /** Only those who can edit the document can let everyone edit it. */
+  canEdit: boolean;
   onError: (e: unknown) => void;
   flash: (message: string) => void;
 }
@@ -58,8 +60,31 @@ export function ShareButton(p: Props) {
   );
 }
 
+/** A public link's live options: following the edits, and making them without an account. */
+export function LiveOptions({ share, canEdit, disabled, onChange }: { share: Share; canEdit: boolean; disabled: boolean; onChange: (patch: { liveUpdates?: boolean; allowEditing?: boolean }) => void }) {
+  const { t } = useSettings();
+  return (
+    <>
+      <label className="share-option">
+        <span className="share-name">
+          {t("liveUpdates")}
+          <span className="share-sub">{t(share.allowEditing ? "liveUpdatesWithEditing" : "liveUpdatesHint")}</span>
+        </span>
+        <input type="checkbox" className="switch" checked={!!share.liveUpdates || !!share.allowEditing} disabled={disabled || !!share.allowEditing} onChange={(e) => onChange({ liveUpdates: e.target.checked })} />
+      </label>
+      <label className="share-option">
+        <span className="share-name">
+          {t("allowEditing")}
+          <span className="share-sub">{t(share.documentId ? "allowEditingHint" : "allowEditingCollectionHint")}</span>
+        </span>
+        <input type="checkbox" className="switch" checked={!!share.allowEditing} disabled={disabled || (!canEdit && !share.allowEditing)} onChange={(e) => onChange({ allowEditing: e.target.checked })} />
+      </label>
+    </>
+  );
+}
+
 /** Who can open the document, and its public link. `embedded`: shown inside a dialog, not as a popover. */
-export function SharePanel({ documentId, collection, me, canInvite, canShare, onError, flash, embedded }: Props & { embedded?: boolean }) {
+export function SharePanel({ documentId, collection, me, canInvite, canShare, canEdit, onError, flash, embedded }: Props & { embedded?: boolean }) {
   const { t } = useSettings();
   const [members, setMembers] = useState<{ membership: Membership; user: User }[] | null>(null);
   const [shares, setShares] = useState<Share[] | null>(null);
@@ -300,7 +325,11 @@ export function SharePanel({ documentId, collection, me, canInvite, canShare, on
         </span>
         <span className="share-name">
           {t("publishToWeb")}
-          <span className="share-sub">{isPublic ? t("anyoneWithLink") : inherited ? t("sharedViaParent", { title: inherited.sourceTitle ?? "" }) : t("onlyPeopleWithAccess")}</span>
+          <span className="share-sub">{isPublic
+              ? t(own?.allowEditing ? "anyoneWithLinkEdits" : "anyoneWithLink")
+              : inherited
+                ? t(inherited.allowEditing ? "sharedViaParentEdits" : "sharedViaParent", { title: inherited.sourceTitle ?? "" })
+                : t("onlyPeopleWithAccess")}</span>
         </span>
         <input
           type="checkbox"
@@ -327,6 +356,7 @@ export function SharePanel({ documentId, collection, me, canInvite, canShare, on
           </div>
           {canShare && (
             <>
+              <LiveOptions share={own} canEdit={canEdit} disabled={busy} onChange={(patch) => void act(() => updateShare(own.id, patch))} />
               <label className="share-option">
                 <span>{t("includeNested")}</span>
                 <input

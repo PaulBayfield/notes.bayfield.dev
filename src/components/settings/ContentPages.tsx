@@ -464,7 +464,7 @@ export function SharesPage() {
                 <div className="settings-item-text">
                   <span className="settings-item-title">{titleOf(s)}</span>
                   <span className="settings-hint">
-                    {[s.createdBy && t("sharedBy", { name: s.createdBy.name }), f.relative(s.createdAt), t("viewsCount", { n: s.views ?? 0 }), s.lastAccessedAt && t("lastViewedPage", { time: f.relative(s.lastAccessedAt) })]
+                    {[s.allowEditing && t("allowEditing"), s.createdBy && t("sharedBy", { name: s.createdBy.name }), f.relative(s.createdAt), t("viewsCount", { n: s.views ?? 0 }), s.lastAccessedAt && t("lastViewedPage", { time: f.relative(s.lastAccessedAt) })]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>

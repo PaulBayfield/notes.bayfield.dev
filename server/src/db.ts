@@ -562,6 +562,14 @@ const MIGRATIONS: string[] = [
   /* each device picks how long it stays signed in without activity */ `
   ALTER TABLE sessions ADD COLUMN idle_days integer NOT NULL DEFAULT 90;
   `,
+  /* public links: shown live, and edited by anyone who has the link (whose names aren't users) */ `
+  ALTER TABLE shares ADD COLUMN live_updates boolean NOT NULL DEFAULT false;
+  ALTER TABLE shares ADD COLUMN allow_editing boolean NOT NULL DEFAULT false;
+  ALTER TABLE revisions ADD COLUMN guest_names text[] NOT NULL DEFAULT '{}';
+  -- The last edit is a guest's while last_guest_at is also the document's updated_at.
+  ALTER TABLE documents ADD COLUMN last_guest_name text;
+  ALTER TABLE documents ADD COLUMN last_guest_at timestamptz;
+  `,
 ];
 
 export async function migrate() {

@@ -27,6 +27,9 @@ export interface ChangeEvent {
   changes?: Changes | null;
 }
 
+/** A public link changed: for the collaboration server (on every instance), not sent to clients. */
+export const SHARE_CHANGED = "shares.changed";
+
 export type Changes = Record<string, { from: unknown; to: unknown }>;
 
 /** The fields that differ between two versions of a row, as the events log keeps them; null when none. */

@@ -230,6 +230,8 @@ interface RevisionRow {
   text: string;
   content: unknown;
   collaboratorIds: string[];
+  /** People without an account, who edited through a public link. */
+  guestNames: string[];
   sourceMetadata: unknown;
   createdAt: Date;
   deletedAt: Date | null;
@@ -240,7 +242,7 @@ method("revisions.list", async (call) => {
   const d = await documentFor(a, call.params.uuid("documentId", { required: true }));
   const { limit, offset } = call.params.pagination();
   const rows = await sql<RevisionRow[]>`
-    SELECT id, document_id, user_id, title, name, icon, color, collaborator_ids, source_metadata, created_at, deleted_at FROM revisions
+    SELECT id, document_id, user_id, title, name, icon, color, collaborator_ids, guest_names, source_metadata, created_at, deleted_at FROM revisions
     WHERE document_id = ${d.id} AND deleted_at IS NULL ORDER BY created_at ${call.params.direction("DESC") === "ASC" ? sql`ASC` : sql`DESC`} LIMIT ${limit} OFFSET ${offset}`;
   const users = await usersById(rows.flatMap((r) => [r.userId, ...r.collaboratorIds]));
   const write = atLeast(a.document(d), "read_write");

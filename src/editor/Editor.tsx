@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import type { Node } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { keymap } from "prosemirror-keymap";
@@ -6,6 +7,7 @@ import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { columnResizing, tableEditing } from "prosemirror-tables";
 import { mathPlugin } from "@benrbray/prosemirror-math";
+import type { HocuspocusProvider } from "@hocuspocus/provider";
 import { ySyncPlugin, yCursorPlugin, yUndoPlugin } from "y-prosemirror";
 import { docIdFromHref, uploadAttachment, uploadAttachmentFromPath, webUrl, type Attachment, type User } from "../lib/api";
 import type { Translate } from "../lib/i18n";
@@ -85,6 +87,10 @@ interface Props {
   /** Commented text was clicked. */
   onCommentClick: (id: string) => void;
   viewRef: RefObject<EditorView | null>;
+  /** On a public page, without an account: no uploads, comments or mentions of people, and no copy kept on this device. */
+  guest?: boolean;
+  /** The document is shown. */
+  onReady?: () => void;
 }
 
 export function placeholderPlugin(text: string): Plugin {
@@ -106,9 +112,9 @@ export function placeholderPlugin(text: string): Plugin {
   });
 }
 
-function headingsOf(state: EditorState): Heading[] {
+export function headingsOf(doc: Node): Heading[] {
   const out: Heading[] = [];
-  state.doc.forEach((node, pos) => {
+  doc.forEach((node, pos) => {
     if (node.type === schema.nodes.heading && node.textContent.trim()) out.push({ level: node.attrs.level, text: node.textContent, pos });
   });
   return out;
@@ -132,6 +138,7 @@ export function Editor(props: Props) {
   propsRef.current = props;
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<(files: Upload[]) => void>(() => {});
+  const providerRef = useRef<HocuspocusProvider | null>(null);
 
   useEffect(() => {
     let destroyed = false;
@@ -146,6 +153,7 @@ export function Editor(props: Props) {
       userId: p().user.id,
       documentId: docId,
       token: p().token,
+      guest: p().guest,
       refreshToken: () => p().refreshToken(),
       onStatus: (s) => !destroyed && p().onStatus(s),
     });
@@ -153,6 +161,7 @@ export function Editor(props: Props) {
     /** Not worth keeping open once closed (a document this editor can't show). */
     let discard = false;
     const { provider, fragment } = collab;
+    providerRef.current = provider;
     provider.setAwarenessField("user", { id: p().user.id, name: p().user.name, color: p().user.color });
     const onAwareness = () => !destroyed && p().onPresence(presence(provider, p().user.id));
     provider.on("awarenessChange", onAwareness);
@@ -181,6 +190,7 @@ export function Editor(props: Props) {
 
     const fromFiles = (files: File[]): Upload[] => files.map((file) => () => uploadAttachment(docId, file));
     const upload = (files: Upload[], at: number) => {
+      if (p().guest) return p().onError(new Error(p().t("guestNoFiles")));
       const spot: Tracked = { pos: at };
       tracked.add(spot);
       void (async () => {
@@ -208,7 +218,7 @@ export function Editor(props: Props) {
     let unregister = () => {};
     const reportHeadings = (s: EditorState) => {
       clearTimeout(headingTimer);
-      headingTimer = setTimeout(() => !destroyed && p().onHeadings(headingsOf(s)), 250);
+      headingTimer = setTimeout(() => !destroyed && p().onHeadings(headingsOf(s.doc)), 250);
     };
 
     void collab.ready.then(() => {
@@ -223,7 +233,7 @@ export function Editor(props: Props) {
       }
       const t = p().t;
       const comment = (_s: EditorState, _d: unknown, v?: EditorView) => {
-        const id = v && startComment(v, p().user.id);
+        const id = v && !p().guest && startComment(v, p().user.id);
         if (id) p().onStartComment(id);
         return !!id;
       };
@@ -349,11 +359,13 @@ export function Editor(props: Props) {
       setView(editorView);
       setState(editorView.state);
       // y-prosemirror fills the document right after the view is created.
-      setTimeout(() => editorView && !destroyed && p().onHeadings(headingsOf(editorView.state)), 50);
+      setTimeout(() => editorView && !destroyed && p().onHeadings(headingsOf(editorView.state.doc)), 50);
+      setTimeout(() => editorView && !destroyed && p().onReady?.(), 50);
     });
 
     return () => {
       destroyed = true;
+      providerRef.current = null;
       unregister();
       clearTimeout(headingTimer);
       provider.off("awarenessChange", onAwareness);
@@ -367,6 +379,12 @@ export function Editor(props: Props) {
       lease.release(discard);
     };
   }, [docId, viewRef]);
+
+  // A guest can introduce themselves while editing.
+  const { id: userId, name: userName, color: userColor } = props.user;
+  useEffect(() => {
+    providerRef.current?.setAwarenessField("user", { id: userId, name: userName, color: userColor });
+  }, [userId, userName, userColor]);
 
   useEffect(() => {
     if (view) setHeadingPrefix(view, props.headingPrefix);
@@ -411,6 +429,8 @@ export function Editor(props: Props) {
             state={state}
             t={props.t}
             self={props.user}
+            uploads={!props.guest}
+            guest={props.guest}
             pickFile={(images) => {
               if (isTauri) {
                 // The system dialog: the webview's own picker can open out of sight on desktop.
@@ -430,10 +450,14 @@ export function Editor(props: Props) {
             view={view}
             state={state}
             t={props.t}
-            onComment={() => {
-              const id = startComment(view, props.user.id);
-              if (id) props.onStartComment(id);
-            }}
+            onComment={
+              props.guest
+                ? undefined
+                : () => {
+                    const id = startComment(view, props.user.id);
+                    if (id) props.onStartComment(id);
+                  }
+            }
             openLink={(href) => {
               const id = docIdFromHref(href);
               if (id) props.onOpenDocument(id);

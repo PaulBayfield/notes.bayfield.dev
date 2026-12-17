@@ -29,7 +29,7 @@ declare module "@hocuspocus/server" {
     debounce: number;
     maxDebounce: number;
     timeout: number;
-    onAuthenticate(data: Base & { token: string; connection: ConnectionConfiguration }): Promise<unknown>;
+    onAuthenticate(data: Base & { token: string; connection: ConnectionConfiguration; request: IncomingMessage }): Promise<unknown>;
     onLoadDocument(data: Base & { document: Document; context: any; connection: ConnectionConfiguration }): Promise<unknown>;
     connected(data: Base & { context: any; connection: ConnectionConfiguration }): Promise<unknown>;
     onChange(data: Base & { document: Document; context: any; update: Uint8Array; clientsCount: number }): Promise<unknown>;

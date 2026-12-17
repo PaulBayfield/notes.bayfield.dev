@@ -33,7 +33,8 @@ export interface Collab {
   ydoc: Y.Doc;
   fragment: Y.XmlFragment;
   provider: HocuspocusProvider;
-  local: IndexeddbPersistence;
+  /** The copy kept on this device; null for guests (see `guest`). */
+  local: IndexeddbPersistence | null;
   /** Resolves once there's content to show: the server's, or the local copy when offline. */
   ready: Promise<"remote" | "local">;
   destroy: () => void;
@@ -46,6 +47,8 @@ interface Options {
   onStatus: (status: CollabStatus) => void;
   /** Called when the server refuses the token; return a fresh one to retry. */
   refreshToken: () => Promise<string | undefined>;
+  /** On a public page: nothing is kept on this device, nor mixed with a signed-in user's own copy. */
+  guest?: boolean;
   /** How long to wait for the server before showing the local copy. */
   offlineAfterMs?: number;
 }
@@ -54,9 +57,16 @@ export function connect(opts: Options): Collab {
   const ydoc = new Y.Doc();
   const fragment = ydoc.getXmlFragment("default");
   // Separate name from Outline's own cache, which lives on the same origin in the web build.
-  const local = new IndexeddbPersistence(`notes:${isDemo ? "demo" : "document"}.${opts.documentId}`, ydoc);
-  if (isDemo) void local.whenSynced.then(() => fragment.length === 0 && prosemirrorJSONToYXmlFragment(schema, demoContent(opts.documentId), fragment));
+  const local = opts.guest ? null : new IndexeddbPersistence(`notes:${isDemo ? "demo" : "document"}.${opts.documentId}`, ydoc);
+  if (isDemo) void local?.whenSynced.then(() => fragment.length === 0 && prosemirrorJSONToYXmlFragment(schema, demoContent(opts.documentId), fragment));
   let retries = 0;
+  // Refused for good: the socket closing right after isn't "offline", and nothing reuses this connection.
+  let over = false;
+  const report = (status: CollabStatus) => {
+    if (over) return;
+    over = status === "denied" || status === "outdated";
+    opts.onStatus(status);
+  };
 
   const provider = new HocuspocusProvider({
     url: `${opts.server.replace(/^http/, "ws")}/collaboration`,
@@ -69,32 +79,32 @@ export function connect(opts: Options): Collab {
     connect: !isDemo,
     quiet: true,
     onStatus: ({ status }) => {
-      if (status === WebSocketStatus.Connected) opts.onStatus("connected");
-      else if (status === WebSocketStatus.Connecting) opts.onStatus("connecting");
-      else opts.onStatus("offline");
+      if (status === WebSocketStatus.Connected) report("connected");
+      else if (status === WebSocketStatus.Connecting) report("connecting");
+      else report("offline");
     },
     onClose: ({ event }) => {
       if (event.code === CLOSE.editorUpdate) {
         provider.shouldConnect = false;
-        opts.onStatus("outdated");
+        report("outdated");
       } else if (event.code === CLOSE.authorizationFailed) {
         provider.shouldConnect = false;
-        opts.onStatus("denied");
+        report("denied");
       }
     },
     onAuthenticationFailed: () => {
       provider.shouldConnect = false;
       retries++;
-      if (retries > 3) return opts.onStatus("denied");
+      if (retries > 3) return report("denied");
       setTimeout(async () => {
         try {
           const token = await opts.refreshToken();
-          if (!token) return opts.onStatus("denied");
+          if (!token) return report("denied");
           provider.setConfiguration({ token });
           provider.shouldConnect = true;
           await provider.connect();
         } catch {
-          opts.onStatus("offline");
+          report("offline");
         }
       }, retries * 1000);
     },
@@ -106,7 +116,7 @@ export function connect(opts: Options): Collab {
   const ready = new Promise<"remote" | "local">((resolve) => {
     if (provider.isSynced) resolve("remote");
     provider.on("synced", () => resolve("remote"));
-    void local.whenSynced.then(() => {
+    void local?.whenSynced.then(() => {
       // A copy from an earlier visit shows right away; the server's changes merge into it live
       // as they arrive. With nothing saved here, wait for the server (or, offline, give up on
       // it after a while).
@@ -130,7 +140,7 @@ export function connect(opts: Options): Collab {
     ready,
     destroy: () => {
       provider.destroy();
-      void local.destroy();
+      void local?.destroy();
       ydoc.destroy();
     },
   };

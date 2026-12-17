@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Notes</title>
+    <script>
+      try {
+        var t = JSON.parse(localStorage.getItem("notes.settings") || "{}").theme || "system";
+        document.documentElement.dataset.theme =
+          t === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : t;
+        var v = JSON.parse(localStorage.getItem("notes.themeVars") || "{}");
+        for (var k in v) document.documentElement.style.setProperty(k, v[k]);
+      } catch (e) {}
+    </script>
+  </head>
+
+  <body>
+    <!-- The server puts the page's text here, for search engines and until the scripts below have run. -->
+    <div id="root"><div class="share-static"><!--share-body--></div></div>
+    <script type="application/json" id="share-data">"__SHARE_DATA__"</script>
+    <script type="module" src="/src/share/main.tsx"></script>
+  </body>
+</html>

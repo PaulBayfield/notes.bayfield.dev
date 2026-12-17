@@ -23,6 +23,9 @@ self.addEventListener("fetch", (event) => {
   // Only the app's own files: skip Outline's API, uploads, and anything outside the scope.
   if (req.method !== "GET" || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
 
+  // Public pages aren't the app: not its shell, nor replaced by it offline.
+  if (url.pathname.startsWith(`${scope.pathname}s/`)) return;
+
   // Pages: always try the network so updates land, and fall back to the cached shell offline.
   if (req.mode === "navigate") {
     event.respondWith(

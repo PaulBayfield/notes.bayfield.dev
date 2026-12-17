@@ -1,7 +1,7 @@
 // An editor for content saved through the API rather than shared live, like a collection's
 // overview page. Same schema, blocks, menus and Markdown shortcuts as documents.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { EditorState } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { Node } from "prosemirror-model";
@@ -16,6 +16,7 @@ import type { Translate } from "../lib/i18n";
 import { openExternal } from "../lib/platform";
 import { placeholderPlugin } from "./Editor";
 import { highlightPlugin } from "./highlight";
+import { headingPrefixPlugin, type HeadingPrefixStyle } from "./headingPrefix";
 import { mermaidEditingPlugin } from "./mermaid";
 import { looksLikeMarkdown, markdownToSlice } from "./markdown";
 import { BubbleMenu, PasteMenu, SuggestMenu } from "./menus";
@@ -54,6 +55,8 @@ interface Props {
   user: User;
   onChange: (json: RichText, doc: Node) => void;
   onOpenDocument: (id: string, newTab?: boolean) => void;
+  headingPrefix?: HeadingPrefixStyle;
+  viewRef?: RefObject<EditorView | null>;
 }
 
 export function StaticEditor(props: Props) {
@@ -85,6 +88,7 @@ export function StaticEditor(props: Props) {
           tableEditing(),
           highlightPlugin(),
           mermaidEditingPlugin(),
+          headingPrefixPlugin(p().headingPrefix ?? "none"),
           dropCursor({ color: "var(--primary)", width: 2 }),
           gapCursor(),
           placeholderPlugin(p().placeholder),
@@ -131,9 +135,11 @@ export function StaticEditor(props: Props) {
     });
     setView(v);
     setState(v.state);
+    if (p().viewRef) p().viewRef!.current = v;
     const unregister = registerEditor({ view: v });
     return () => {
       unregister();
+      if (p().viewRef) p().viewRef!.current = null;
       v.destroy();
       setView(null);
     };
