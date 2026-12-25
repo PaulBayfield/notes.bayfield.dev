@@ -20,7 +20,7 @@
     "@hono/node-server": "^2.1.9",
     "fflate": "^0.8.3",
     "fractional-index": "^1.0.0",
-    "hono": "^4.13.19",
+    "hono": "^4.13.28",
     "ioredis": "^5.11.1",
     "lib0": "^0.2.121",
     "postgres": "^3.4.9",
